@@ -1,0 +1,74 @@
+# trzosik on the shared server: /srv/apps/trzosik/compose.yml (CLAUDE.md §9).
+# Copied there by .github/workflows/deploy.yml. Secrets live in .env next to it
+# (root/deploy only), created on the first deploy.
+name: trzosik
+
+services:
+  # Tailscale sidecar: joins the tailnet as trzosik.<tailnet>.ts.net and serves
+  # HTTPS (Tailscale certificate) to nginx. No ports are published on the host.
+  ts:
+    image: tailscale/tailscale:stable
+    hostname: trzosik
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_EXTRA_ARGS: --advertise-tags=tag:trzosik
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_AUTH_ONCE: "true"
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./serve.json:/config/serve.json:ro
+    restart: unless-stopped
+    mem_limit: 96m
+
+  # nginx: Angular build + /api proxy. Shares the sidecar's network namespace.
+  web:
+    image: ghcr.io/lskold/trzosik-web:${TAG:-latest}
+    network_mode: service:ts
+    depends_on:
+      - ts
+    restart: unless-stopped
+    mem_limit: 48m
+
+  backend:
+    image: ghcr.io/lskold/trzosik-backend:${TAG:-latest}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/trzosik
+      DB_USER: trzosik
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      APP_VERSION: ${TAG:-latest}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 448m
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: trzosik
+      POSTGRES_USER: trzosik
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    # Small-server tuning; the data set is tiny.
+    command: >
+      postgres
+      -c shared_buffers=48MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=20
+      -c log_statement=none
+      -c log_min_error_statement=panic
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trzosik -d trzosik"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 256m
+
+volumes:
+  ts-state:
+  pg-data:

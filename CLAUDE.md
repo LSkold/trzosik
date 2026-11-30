@@ -18,7 +18,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 ## 2. Status
 
 - [x] Idea, name, logo, palette, first mockups
-- [ ] **Milestone 1: skeleton** ← next
+- [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose and deploy pipeline done; Liberio login with 2FA still to do
 - [ ] Milestones 2–7 (see §12)
 
 ---
@@ -27,7 +27,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 
 | Layer | Choice |
 |---|---|
-| Backend | Java 21, Spring Boot 3.x, modular monolith (package by feature) |
+| Backend | Java 21, Spring Boot 3.x, Maven, modular monolith (package by feature) |
 | Database | PostgreSQL 16, Flyway migrations |
 | Frontend | Angular (latest stable), standalone components and signals, PWA via `ng add @angular/pwa` |
 | PDF parsing | Apache PDFBox, run locally on the server |
@@ -242,6 +242,8 @@ These are hard rules. Claude Code must follow them in every PR.
   - The host itself is a separate node `tag:server`, used only for SSH/deploy.
 - **trzosik compose services:** `ts` (Tailscale sidecar), `web` (nginx serving the Angular build and proxying `/api`), `backend`, `postgres`.
 - **Deploy:** on every merge to `main`, GitHub Actions builds the images, pushes them to GHCR, joins the tailnet with `tailscale/github-action` (OAuth client, ephemeral, `tag:ci`), and over Tailscale SSH runs `docker login ghcr.io` with the job's short-lived `GITHUB_TOKEN`, then `docker compose pull && docker compose up -d` in `/srv/apps/trzosik`. No long-lived registry token on the server.
+- **First deploy:** the server must have Docker, the `deploy` user and `/srv/apps/trzosik`; `deploy/bootstrap.sh` sets them up (idempotent, also adds 2 GB swap). The sidecar joins the tailnet once with the GitHub secret `TS_TRZOSIK_AUTHKEY` (auth key, tag `tag:trzosik`); its state then lives in a volume. The deploy generates `POSTGRES_PASSWORD` into `/srv/apps/trzosik/.env` on the first run.
+- **Memory budget (small server):** every container has a `mem_limit`; the backend JVM is capped at `-Xmx256m` (serial GC), Postgres uses small buffers. Keep new services within these limits.
 - **Tailscale ACL (sketch):** `group:family` (Łukasz, wife) → `tag:trzosik:443`; `tag:ci` → `tag:server` SSH only; Łukasz → `tag:server` SSH.
 
 ## 10. Dev workflow (phone-first)
@@ -377,7 +379,6 @@ Each milestone should be usable on the phone before the next one starts.
 
 - Final market name: Trzosik or Sakiewka? (Decide before opening to others.)
 - Domain?
-- Maven or Gradle for the backend?
 - Off-site backup target: Backblaze B2 (EU) or another provider outside Hetzner?
 - Pekao export format: CSV or PDF?
 - Which AI provider for import recipes and the offers check, and do its API terms fit?

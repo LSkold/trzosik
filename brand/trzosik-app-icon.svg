@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- White pouch on a navy square. iOS rounds the corners itself, so the square stays full-bleed. -->
+  <rect width="1024" height="1024" fill="#072D59"/>
+  <g transform="translate(512 527) scale(2.85) translate(-120 -125)">
+    <path fill="#FFFFFF" d="M66 18C79 14 94 22 120 21C146 22 161 14 174 18C183 21 183 31 178 39C173 47 164 55 155 64C176 76 196 94 207 116C224 149 220 181 198 204C180 222 153 231 120 231C87 231 60 222 42 204C20 181 16 149 33 116C44 94 64 76 85 64C76 55 67 47 62 39C57 31 57 21 66 18Z"/>
+    <path d="M77 66C96 64 144 64 163 66" fill="none" stroke="#072D59" stroke-linecap="round" stroke-width="9"/>
+    <circle cx="120" cy="151" r="52.5" fill="#072D59"/>
+    <circle cx="120" cy="151" r="38" fill="none" stroke="#FFFFFF" stroke-width="9"/>
+    <path d="M103 135H137M120 135V169" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="9"/>
+  </g>
+</svg>
