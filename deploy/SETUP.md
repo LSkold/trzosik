@@ -37,10 +37,21 @@ Repo **Settings → Secrets and variables → Actions**, add:
 
 - `TS_OAUTH_CLIENT_ID`
 - `TS_OAUTH_SECRET`
+- `TS_TRZOSIK_AUTHKEY`: in Tailscale **Settings → Keys**, create a one-off, pre-approved auth key with tag `tag:trzosik`. It is used once, when the app's sidecar first joins the tailnet as `trzosik`.
 
 No registry token is needed: the deploy job logs the server into GHCR with its own short-lived `GITHUB_TOKEN`.
 
-## 5. Later (before real data)
+## 5. Prepare the server (once, if cloud-init did not run)
+
+If the server was created without the cloud-init (or `tailscale up` was run by hand), Docker and the `deploy` user may be missing. The first deploy then stops with a clear error. Fix it once, as root on the server (Tailscale SSH from Termius, or the Hetzner web console):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/LSkold/trzosik/main/deploy/bootstrap.sh | sudo bash
+```
+
+It is safe to run again. It installs Docker, creates `deploy` and `/srv/apps/trzosik`, adds 2 GB swap and turns OpenSSH off. Then re-run **Actions → Deploy → Run workflow**.
+
+## 6. Later (before real data)
 
 - **KEK:** generated on the server in Milestone 1. Store a copy in the password manager; without it the backups cannot be decrypted.
 - **Backups:** an account with a provider other than Hetzner (e.g. Backblaze B2, EU region) and a key limited to one bucket.
