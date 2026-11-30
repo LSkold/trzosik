@@ -11,10 +11,24 @@ spring:
     locations: classpath:db/migration
   main:
     banner-mode: off
+  session:
+    # Sessions live in Postgres (Spring Session JDBC) so a deploy does not log anyone out.
+    timeout: 30d
+    jdbc:
+      initialize-schema: never   # tables come from Flyway (V2)
 
 server:
   port: 8080
   shutdown: graceful
+  servlet:
+    session:
+      timeout: 30d
+      cookie:
+        name: TRZOSIK_SESSION
+        http-only: true
+        secure: true
+        same-site: strict
+        max-age: 30d   # persistent, so the iOS home-screen app keeps it (see SessionCookieRefresh)
   # Behind the Tailscale sidecar and nginx; trust X-Forwarded-* from them.
   forward-headers-strategy: native
   tomcat:
@@ -35,6 +49,9 @@ management:
 
 trzosik:
   version: ${APP_VERSION:dev}
+  crypto:
+    # Key-encryption key: 32 random bytes, base64. Only from the environment (deploy/SETUP.md).
+    kek: ${TRZOSIK_KEK:}
 
 logging:
   level:
