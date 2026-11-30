@@ -39,7 +39,25 @@ Repo **Settings → Secrets and variables → Actions**, add:
 - `TS_OAUTH_SECRET`
 - `TS_TRZOSIK_AUTHKEY`: in Tailscale **Settings → Keys**, create a one-off, pre-approved auth key with tag `tag:trzosik`. It is used once, when the app's sidecar first joins the tailnet as `trzosik`.
 
+- `TRZOSIK_KEK`: the key-encryption key (CLAUDE.md §8), see "Klucz szyfrujący" below.
+
 No registry token is needed: the deploy job logs the server into GHCR with its own short-lived `GITHUB_TOKEN`.
+
+### Klucz szyfrujący (`TRZOSIK_KEK`)
+
+32 random bytes from the operating system's random generator, written as base64 (44 characters ending in `=`). Never use a website generator, and never type the key by hand.
+
+1. Open a terminal on the server. On the iPhone: Termius (Tailscale VPN on, host `100.83.145.68`, user `deploy`, no password or key; Tailscale SSH may first show a link to confirm your login). The Tailscale app itself has no terminal. On a PC: `ssh deploy@srv`.
+2. Run:
+   ```sh
+   openssl rand -base64 32
+   ```
+   It prints the key once and saves it nowhere. The shell history only keeps the command, not the key.
+3. Copy it into the **password manager first**, as a new item "Trzosik KEK". Without this copy, backups cannot be decrypted.
+4. Paste it into GitHub as the secret `TRZOSIK_KEK`.
+5. Close the terminal, then copy something else so the key is no longer on the clipboard.
+
+The first deploy writes it to `/srv/apps/trzosik/.env` (root/deploy only). After that the deploy refuses to switch to a different key, because data encrypted with the old key would become unreadable. To rotate it later, ask for a migration PR first.
 
 ## 5. Prepare the server (once, if cloud-init did not run)
 
@@ -53,5 +71,4 @@ It is safe to run again. It installs Docker, creates `deploy` and `/srv/apps/trz
 
 ## 6. Later (before real data)
 
-- **KEK:** generated on the server in Milestone 1. Store a copy in the password manager; without it the backups cannot be decrypted.
 - **Backups:** an account with a provider other than Hetzner (e.g. Backblaze B2, EU region) and a key limited to one bucket.

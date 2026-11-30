@@ -29,6 +29,18 @@ if ! grep -q '^POSTGRES_PASSWORD=' .env; then
   echo "First deploy: generating the database password."
   set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 fi
+# The key-encryption key comes from the GitHub secret TRZOSIK_KEK. It is never
+# replaced silently: data encrypted with the old key would become unreadable.
+[ -n "${TRZOSIK_KEK:-}" ] || fail "Secret TRZOSIK_KEK is empty. Generate it and add it in GitHub (deploy/SETUP.md, step 'Klucz szyfrujący')."
+current_kek=$(grep '^TRZOSIK_KEK=' .env | cut -d= -f2- || true)
+if [ -z "$current_kek" ]; then
+  echo "First deploy with encryption: storing the key-encryption key."
+  set_env TRZOSIK_KEK "$TRZOSIK_KEK"
+elif [ "$current_kek" != "$TRZOSIK_KEK" ]; then
+  fail "TRZOSIK_KEK in GitHub differs from the one on the server. Refusing to switch keys: encrypted data would become unreadable. Restore the old secret (from your password manager)."
+fi
+unset current_kek
+
 # The sidecar needs an auth key only until it has joined the tailnet once;
 # after that its state lives in the ts-state volume.
 if ! docker volume inspect trzosik_ts-state >/dev/null 2>&1; then
