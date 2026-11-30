@@ -7,6 +7,6 @@ COPY . .
 RUN npx ng build
 
 # Serve: unprivileged nginx (runs as a non-root user)
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist/frontend/browser /usr/share/nginx/html
