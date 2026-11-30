@@ -47,7 +47,7 @@ No registry token is needed: the deploy job logs the server into GHCR with its o
 
 32 random bytes from the operating system's random generator, written as base64 (44 characters ending in `=`). Never use a website generator, and never type the key by hand.
 
-1. Open a terminal on the server: Termius or the Tailscale app → `srv` → SSH (or a terminal on a PC).
+1. Open a terminal on the server. On the iPhone: Termius (Tailscale VPN on, host `100.83.145.68`, user `deploy`, no password or key; Tailscale SSH may first show a link to confirm your login). The Tailscale app itself has no terminal. On a PC: `ssh deploy@srv`.
 2. Run:
    ```sh
    openssl rand -base64 32

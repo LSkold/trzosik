@@ -263,7 +263,7 @@ Goal: after the one-time setup, everything happens on the phone.
 5. Test the PWA on the iPhone over Tailscale. Each PR description says what to tap to check it.
 6. Dependency updates come as Renovate/Dependabot PRs, merged from the phone like any other.
 
-No local dev environment is needed. If something must be run on the server, use Tailscale SSH from the phone (Termius, or the Tailscale app's SSH) only as a last resort; normal changes go through a PR.
+No local dev environment is needed. If something must be run on the server, use Tailscale SSH from the phone (Termius with the Tailscale VPN on; the Tailscale app has no terminal) only as a last resort; normal changes go through a PR.
 
 The one-time setup (accounts, server, Tailscale, secrets) is listed in `deploy/SETUP.md`. Most of it works in a phone browser; a PC is just more comfortable for the Tailscale ACL editor.
 
