@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { App } from './app';
 import { routes } from './app.routes';
+import { AuthService } from './auth/auth';
 import { Placeholder } from './placeholder';
 
 describe('App', () => {
@@ -14,13 +15,24 @@ describe('App', () => {
     }).compileComponents();
   });
 
-  it('shows the brand and three tabs in Polish', async () => {
+  it('shows the brand, and the three tabs in Polish only once logged in', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.brand')?.textContent).toContain('trzosik');
+    expect(el.querySelector('nav.tabs')).toBeNull();
+
+    const http = TestBed.inject(HttpTestingController);
+    const auth = TestBed.inject(AuthService);
+    const loaded = auth.reload();
+    http.expectOne('/api/auth/state').flush({ stage: 'AUTHENTICATED', noAccountsYet: false });
+    await loaded;
+    fixture.detectChanges();
+    await fixture.whenStable();
+
     const tabs = Array.from(el.querySelectorAll('nav.tabs a')).map((a) => a.textContent?.trim());
     expect(tabs).toEqual(['Wydatki', 'Subskrypcje', 'Oszczędności']);
+    expect(el.querySelector('a.account')).not.toBeNull();
   });
 });
 

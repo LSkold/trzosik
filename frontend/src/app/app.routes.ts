@@ -1,10 +1,65 @@
 import { Routes } from '@angular/router';
+import { Account } from './auth/account';
+import { Code } from './auth/code';
+import { stageGuard } from './auth/guards';
+import { Invite } from './auth/invite';
+import { Login } from './auth/login';
+import { Setup } from './auth/setup';
+import { TotpSetup } from './auth/totp-setup';
 import { Placeholder } from './placeholder';
+
+const app = stageGuard('AUTHENTICATED');
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'wydatki' },
-  { path: 'wydatki', component: Placeholder, data: { title: 'Wydatki', milestone: 3 }, title: 'Wydatki · Trzosik' },
-  { path: 'subskrypcje', component: Placeholder, data: { title: 'Subskrypcje', milestone: 5 }, title: 'Subskrypcje · Trzosik' },
-  { path: 'oszczednosci', component: Placeholder, data: { title: 'Oszczędności', milestone: 7 }, title: 'Oszczędności · Trzosik' },
+  {
+    path: 'wydatki',
+    component: Placeholder,
+    canActivate: [app],
+    data: { title: 'Wydatki', milestone: 3 },
+    title: 'Wydatki · Trzosik',
+  },
+  {
+    path: 'subskrypcje',
+    component: Placeholder,
+    canActivate: [app],
+    data: { title: 'Subskrypcje', milestone: 5 },
+    title: 'Subskrypcje · Trzosik',
+  },
+  {
+    path: 'oszczednosci',
+    component: Placeholder,
+    canActivate: [app],
+    data: { title: 'Oszczędności', milestone: 7 },
+    title: 'Oszczędności · Trzosik',
+  },
+  { path: 'konto', component: Account, canActivate: [app], title: 'Konto · Trzosik' },
+
+  {
+    path: 'logowanie',
+    component: Login,
+    canActivate: [stageGuard('ANONYMOUS')],
+    title: 'Zaloguj się · Trzosik',
+  },
+  {
+    path: 'logowanie/kod',
+    component: Code,
+    canActivate: [stageGuard('TOTP_REQUIRED')],
+    title: 'Kod · Trzosik',
+  },
+  {
+    path: 'logowanie/2fa',
+    component: TotpSetup,
+    canActivate: [stageGuard('TOTP_SETUP_REQUIRED')],
+    title: 'Weryfikacja dwuetapowa · Trzosik',
+  },
+  { path: 'start', component: Setup, canActivate: [stageGuard('SETUP')], title: 'Witaj · Trzosik' },
+  {
+    path: 'zaproszenie/:token',
+    component: Invite,
+    canActivate: [stageGuard('ANONYMOUS', 'SETUP')],
+    title: 'Zaproszenie · Trzosik',
+  },
+
   { path: '**', redirectTo: 'wydatki' },
 ];

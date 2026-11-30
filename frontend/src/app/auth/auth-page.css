@@ -1,0 +1,147 @@
+:host {
+  display: block;
+  padding: 8px 16px 32px;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-size: 24px;
+  font-weight: 800;
+  margin: 12px 0 4px;
+}
+
+.lead {
+  color: var(--text-2);
+  margin: 0 0 20px;
+  line-height: 1.45;
+}
+
+.card {
+  background: var(--surface);
+  border-radius: 22px;
+  padding: 18px;
+  margin-bottom: 16px;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+}
+
+input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--tint);
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* 16px stops iOS from zooming in on focus */
+}
+
+input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 0;
+  border-color: var(--ink);
+}
+
+input.code {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.primary {
+  border: 0;
+  background: var(--accent);
+  color: var(--ink);
+}
+
+.primary:disabled {
+  opacity: 0.6;
+}
+
+.secondary {
+  border: 1.5px solid var(--tint);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.link {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.secret {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 15px;
+  word-break: break-all;
+  letter-spacing: 1px;
+  margin: 8px 0 12px;
+}
+
+ol.steps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  padding: 0;
+  margin: 0 0 16px;
+  list-style: none;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}

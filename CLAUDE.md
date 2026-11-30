@@ -18,7 +18,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 ## 2. Status
 
 - [x] Idea, name, logo, palette, first mockups
-- [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose and deploy pipeline done; Liberio login with 2FA still to do
+- [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] Milestones 2–7 (see §12)
 
 ---
@@ -32,7 +32,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 | Frontend | Angular (latest stable), standalone components and signals, PWA via `ng add @angular/pwa` |
 | PDF parsing | Apache PDFBox, run locally on the server |
 | Crypto | Google Tink (AEAD envelope encryption, HMAC) |
-| Auth | Reused from Liberio (Łukasz's other project), plus 2FA. **Ask Łukasz for the Liberio auth module before you implement login.** |
+| Auth | Own generic module `app.trzosik.auth` (Liberio had no login code yet, so trzosik is the first implementation and Liberio can copy it later): Spring Security, email + password (BCrypt), TOTP 2FA, recovery codes, server-side sessions in Postgres (Spring Session JDBC). Nothing in `auth` may depend on households or money. |
 | Tests | JUnit 5, Testcontainers (Postgres), Angular unit tests, Playwright for a few e2e checks |
 | Runtime | Docker Compose on one small shared server (Hetzner Cloud, EU), one compose project per app |
 | CI/CD | GitHub Actions; images in GHCR; deploy over Tailscale SSH on merge to `main` |
@@ -166,7 +166,9 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | Table | Key columns |
 |---|---|
 | `household` | id, name, created_at |
-| `app_user` | id, household_id, display_name, auth fields (from Liberio) |
+| `auth_user` | id, email, password_hash, totp_secret_enc, totp_enabled, totp_last_step, failed_attempts, locked_until (generic login, package `auth`) |
+| `app_user` | id (= `auth_user.id`), household_id, display_name (trzosik profile, package `household`) |
+| `household_invite` | id, household_id, token_hash, created_by, expires_at, used_at, used_by |
 | `account` | id, household_id, owner_user_id, bank, label, type (CHECKING / SAVINGS / CREDIT), currency, `number_hmac` |
 | `import_recipe` | id, fingerprint, kind (CSV / PDF), definition JSONB, source (HAND / AI), validated_at |
 | `import_batch` | id, account_id, recipe_id, file_sha256, period_from, period_to, row_count, status, created_at |
@@ -199,14 +201,18 @@ These are hard rules. Claude Code must follow them in every PR.
 
 **Data**
 - Hosting in the EU only (Hetzner Falkenstein, Nuremberg or Helsinki).
-- **Field-level encryption** with Tink AEAD, envelope style: one data key (DEK) per household, wrapped by a key-encryption key (KEK) kept outside the database (Docker secret / env file on the server, readable by root only). A copy of the KEK lives in Łukasz's password manager; without it the backups cannot be decrypted. It covers counterparty names, descriptions and push keys.
+- **Field-level encryption** with Tink AEAD, envelope style: one data key (DEK) per household, wrapped by a key-encryption key (KEK) kept outside the database (GitHub secret `TRZOSIK_KEK`, written once to the server's root-only `.env`; see `deploy/SETUP.md`). A copy of the KEK lives in Łukasz's password manager; without it the backups cannot be decrypted. It covers counterparty names, descriptions and push keys.
 - Account numbers and counterparty identifiers are **HMACs** (Tink, separate key), never plain text.
 - **Delete uploaded files** right after parsing.
 - **No transaction data in logs.** No amounts, names, descriptions or account numbers, at any log level. Log IDs and counts only. Add a test or ArchUnit rule if practical.
 - Backups: a nightly `pg_dump`, encrypted (age or restic) **before** it leaves the VM, stored **with a different provider than the server** (e.g. Backblaze B2 EU). Test a restore regularly.
 
 **Auth**
-- Liberio login plus 2FA (TOTP). Secure, HttpOnly, SameSite=Strict cookies; CSRF on.
+- Login with email + password plus 2FA (TOTP, required for every account). Secure, HttpOnly, SameSite=Strict cookies; CSRF on (XSRF-TOKEN cookie).
+- Sessions: 30 days from the last use, stored in Postgres, so a deploy does not log anyone out. Session ids change at every login step.
+- Lockout: 5 failed password or code attempts lock the account for 15 minutes.
+- No public sign-up: the first account is created on first run (only while no account exists); others join with a one-time invite link (48 h).
+- TOTP secrets are encrypted with Tink (data key `auth-totp`, wrapped by the KEK); recovery codes and invite tokens are stored as SHA-256 only.
 - Every query is scoped by `household_id`, checked in the service layer, not just the controller.
 
 **AI**
@@ -347,7 +353,7 @@ Each milestone should be usable on the phone before the next one starts.
 
 1. **Skeleton:**
    - Spring Boot + Angular PWA, Docker Compose and Flyway.
-   - Liberio login with 2FA.
+   - Login with 2FA (own `auth` module).
    - Running on the Hetzner server behind Tailscale (sidecar), with CI and auto-deploy on merge.
    - "Add to Home Screen" works on iPhone.
 2. **Millennium CSV import** with a hand-written mapping (no AI yet). Includes:
