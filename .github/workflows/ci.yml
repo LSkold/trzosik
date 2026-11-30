@@ -51,4 +51,4 @@ jobs:
       - name: Check shell scripts
         run: bash -n deploy/bootstrap.sh deploy/remote-deploy.sh
       - name: Check compose file
-        run: POSTGRES_PASSWORD=x docker compose -f deploy/compose.yml config --quiet
+        run: POSTGRES_PASSWORD=x TRZOSIK_KEK=x docker compose -f deploy/compose.yml config --quiet

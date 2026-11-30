@@ -38,6 +38,8 @@ services:
       DB_USER: trzosik
       DB_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
       APP_VERSION: ${TAG:-latest}
+      # Key-encryption key (CLAUDE.md §8). From the GitHub secret TRZOSIK_KEK, kept in .env.
+      TRZOSIK_KEK: ${TRZOSIK_KEK:?set in .env}
     depends_on:
       postgres:
         condition: service_healthy

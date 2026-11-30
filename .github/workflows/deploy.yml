@@ -101,6 +101,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TS_AUTHKEY: ${{ secrets.TS_TRZOSIK_AUTHKEY }}
+          TRZOSIK_KEK: ${{ secrets.TRZOSIK_KEK }}
         run: |
           # Secrets go over stdin, never on a command line.
           {
@@ -108,5 +109,6 @@ jobs:
             printf 'export GHCR_USER=%q\n' "$GITHUB_ACTOR"
             printf 'export GHCR_TOKEN=%q\n' "$GHCR_TOKEN"
             printf 'export TS_AUTHKEY=%q\n' "$TS_AUTHKEY"
+            printf 'export TRZOSIK_KEK=%q\n' "$TRZOSIK_KEK"
             cat deploy/remote-deploy.sh
           } | ssh srv 'bash -s'
