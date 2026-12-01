@@ -43,8 +43,7 @@ import { ImportBatch, ImportPreview, ImportResult, ImportService } from './impor
         <section class="card">
           @if (a.known) {
             <p class="row">
-              <strong>{{ a.label }}</strong
-              ><span class="hint">…{{ a.last4 }}</span>
+              <strong>{{ a.label }}</strong><span class="hint">…{{ a.last4 }}</span>
             </p>
           } @else {
             <label>
