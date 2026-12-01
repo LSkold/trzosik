@@ -9,6 +9,7 @@ import app.trzosik.auth.TotpCodes;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,11 +77,34 @@ class ImportTest extends IntegrationTest {
         Browser jan = member("Dom Testowy", "jan@example.test");
         confirm(jan, upload(jan, "two-accounts.csv"));
 
-        String dump = String.join("\n", jdbc.queryForList("""
-                select concat_ws('|', a.label, encode(a.number_hmac, 'escape'), encode(t.counterparty_enc, 'escape'),
-                                 encode(t.description_enc, 'escape'), encode(t.raw_key, 'escape'))
-                  from transaction t join account a on a.id = t.account_id""", String.class));
-        assertThat(dump).doesNotContain("1111", "2222", "KAWIARNIA", "SKLEP", "WYNAGRODZENIE", "NA ZYCIE");
+        // Compare raw bytes: a textual dump of random ciphertext can contain "2222" by chance (e.g. octal "\\2222").
+        List<byte[]> stored = new java.util.ArrayList<>();
+        jdbc.query("""
+                select a.number_hmac, t.counterparty_enc, t.description_enc, t.raw_key, t.counterparty_key
+                  from transaction t join account a on a.id = t.account_id""", rs -> {
+            for (int i = 1; i <= 5; i++) {
+                if (rs.getBytes(i) != null) stored.add(rs.getBytes(i));
+            }
+        });
+        assertThat(stored).isNotEmpty();
+        for (String plain : List.of("00116000000000000000001111", "00116000000000000000002222", "KAWIARNIA",
+                "SKLEP", "WYNAGRODZENIE", "NA ZYCIE")) {
+            byte[] needle = plain.getBytes(StandardCharsets.UTF_8);
+            assertThat(stored).noneMatch(b -> contains(b, needle));
+        }
+        assertThat(jdbc.queryForList("select label from account", String.class))
+                .noneMatch(l -> l.matches(".*\\d{4}.*"));
+    }
+
+    static boolean contains(byte[] haystack, byte[] needle) {
+        outer:
+        for (int i = 0; i + needle.length <= haystack.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (haystack[i + j] != needle[j]) continue outer;
+            }
+            return true;
+        }
+        return false;
     }
 
     @Test
@@ -176,7 +200,8 @@ class ImportTest extends IntegrationTest {
         confirm(jan, upload(jan, "two-accounts.csv"));
 
         assertThat(output.getAll()).contains("Import batch")
-                .doesNotContain("KAWIARNIA", "SKLEP", "WYNAGRODZENIE", "45.20", "5000.00", "1111", "2222");
+                .doesNotContain("KAWIARNIA", "SKLEP", "WYNAGRODZENIE", "45.20", "5000.00",
+                        "00116000000000000000001111", "00116000000000000000002222");
     }
 
     @Test
