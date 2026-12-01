@@ -19,7 +19,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
-- [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01; the salary-row shift is handled as an unquoted comma, still to verify on a real salary row)
+- [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
 - [ ] Milestones 3–7 (see §12); plan for 3 (Wydatki) agreed on 2026-12-01
 
 ---
@@ -140,7 +140,7 @@ Bank fees (e.g. SMS notifications), deferred payments (PayU / PayPo), irregular 
 6. **Dedup:** a stable key per row, `HMAC(account_id, booking_date, amount_minor, raw_key, ordinal_in_day)`. Re-importing an overlapping period must not duplicate rows.
 
 **Known Millennium CSV issues** (the parser must handle them, with tests):
-- Salary rows are shifted by one column (most likely an unquoted comma in the title; the parser repairs any one-column shift and checks the running balance).
+- Salary rows were once noted as shifted by one column; on 2026-12-01 Łukasz saw no shift in a real export (debits in Obciążenia, credits in Uznania). The parser still repairs a one-column shift (e.g. an unquoted comma in a title) and checks the running balance, as a safeguard.
 - Values are unquoted. Own account numbers start with `PL`; counterparty account numbers don't. Both normalize to the same HMAC.
 - One export file can hold **two accounts**. Split by the account column.
 
