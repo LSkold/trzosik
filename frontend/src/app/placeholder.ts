@@ -1,15 +1,20 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { StatusService } from './status';
 
 /** Empty tab for the skeleton. Each tab gets its real screen in a later milestone. */
 @Component({
   selector: 'app-placeholder',
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>{{ title() }}</h1>
     <section class="card">
       <p class="lead">Wkrótce</p>
       <p class="caption">Ten ekran pojawi się w etapie {{ milestone() }}.</p>
+      @if (importLink()) {
+        <a class="cta" routerLink="/import">Zaimportuj wyciąg</a>
+      }
     </section>
 
     <section class="card status" aria-live="polite">
@@ -39,6 +44,10 @@ import { StatusService } from './status';
     .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
     .dot.ok { background: var(--positive); }
     .dot.err { background: var(--attention); }
+    .cta {
+      display: inline-flex; align-items: center; margin-top: 12px; min-height: 44px; padding: 0 20px;
+      border-radius: 999px; background: var(--accent); color: var(--ink); font-weight: 800; text-decoration: none;
+    }
     button {
       margin-top: 12px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
       background: var(--accent); color: var(--ink); font: inherit; font-weight: 800;
@@ -48,6 +57,7 @@ import { StatusService } from './status';
 export class Placeholder implements OnInit {
   readonly title = input('');
   readonly milestone = input(0);
+  readonly importLink = input(false);
   protected readonly status = inject(StatusService);
 
   protected version(): string {

@@ -54,7 +54,7 @@ public abstract class IntegrationTest {
     @BeforeEach
     void cleanDatabase() {
         jdbc.execute("""
-                truncate household_invite, app_user, recovery_code, auth_user, household,
+                truncate transaction, import_batch, account, household_invite, app_user, recovery_code, auth_user, household,
                          spring_session, spring_session_attributes restart identity cascade""");
         clock.set(Instant.parse("2026-11-30T12:00:00Z"));
     }
