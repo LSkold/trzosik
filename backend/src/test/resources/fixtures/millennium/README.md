@@ -1,5 +1,7 @@
 Synthetic Millennium CSV exports, hand-written to mimic the real format
-(CLAUDE.md §5). Every name, account number and amount is fake. Never put a
+(CLAUDE.md §5): unquoted values, own account numbers with a `PL` prefix,
+counterparty account numbers without it, card purchases with the merchant
+only in the description. Every name, account number and amount is fake. Never put a
 real statement here.
 
 - `two-accounts.csv`: two accounts in one file, a transfer between them,

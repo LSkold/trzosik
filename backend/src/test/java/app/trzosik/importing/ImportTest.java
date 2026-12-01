@@ -84,6 +84,19 @@ class ImportTest extends IntegrationTest {
     }
 
     @Test
+    void aTransferPointsAtOurOtherAccountWithOrWithoutThePlPrefix() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        confirm(jan, upload(jan, "two-accounts.csv"));
+
+        // Own accounts are listed as "PL0011…", counterparties as "0011…": both must give the same HMAC,
+        // so milestone 3 can spot transfers between our own accounts.
+        Integer matches = jdbc.queryForObject("""
+                select count(*) from transaction t join account a on a.number_hmac = t.counterparty_key
+                 where a.id <> t.account_id""", Integer.class);
+        assertThat(matches).isEqualTo(2);
+    }
+
+    @Test
     void theSameFileTwiceIsRefused() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         confirm(jan, upload(jan, "two-accounts.csv"));
@@ -137,7 +150,7 @@ class ImportTest extends IntegrationTest {
     void unreadableRowsAreReportedByLineNumberOnly() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         String text = new String(CsvStatementParserTest.fixture("two-accounts.csv"), StandardCharsets.UTF_8)
-                .replace("\"2026-10-30\",\"2026-10-30\"", "\"wczoraj\",\"wczoraj\"");
+                .replace("2026-10-30,2026-10-30", "wczoraj,wczoraj");
 
         Response r = jan.upload("/api/imports", "file", "x.csv", text.getBytes(StandardCharsets.UTF_8));
         assertThat(r.status()).isEqualTo(422);

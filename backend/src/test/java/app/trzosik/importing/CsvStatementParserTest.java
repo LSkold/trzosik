@@ -30,7 +30,7 @@ class CsvStatementParserTest {
         assertThat(s.recipe().name()).isEqualTo("millennium-csv");
         assertThat(s.rows()).hasSize(7);
         assertThat(s.rows().stream().map(r -> r.account().replace(" ", "")).distinct())
-                .containsExactly("00116000000000000000002222", "00116000000000000000001111");
+                .containsExactly("PL00116000000000000000002222", "PL00116000000000000000001111");
         assertThat(s.balanceCheck()).isEqualTo(BalanceCheck.OK);
     }
 
@@ -57,9 +57,7 @@ class CsvStatementParserTest {
 
     @Test
     void readsAWindows1250FileWithSemicolons() throws IOException {
-        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8)
-                .replace("\",\"", "\";\"").replace("\",WYNAGRODZENIE", "\";WYNAGRODZENIE")
-                .replace("PREMIA,\"", "PREMIA;\"");
+        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(',', ';');
         ParsedStatement s = parser.parse(text.getBytes(Charset.forName("windows-1250")));
 
         assertThat(s.rows()).hasSize(7);
@@ -69,7 +67,7 @@ class CsvStatementParserTest {
 
     @Test
     void flagsBalancesThatDontAddUp() throws IOException {
-        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace("\"-45.20\"", "\"-46.20\"");
+        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(",-45.20,", ",-46.20,");
 
         assertThat(parser.parse(text.getBytes(StandardCharsets.UTF_8)).balanceCheck()).isEqualTo(BalanceCheck.MISMATCH);
     }
@@ -86,7 +84,7 @@ class CsvStatementParserTest {
     @Test
     void stopsOnARowItCannotRead() throws IOException {
         String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8)
-                .replace("\"2026-10-30\",\"2026-10-30\"", "\"wczoraj\",\"wczoraj\"");
+                .replace("2026-10-30,2026-10-30", "wczoraj,wczoraj");
 
         assertThatThrownBy(() -> parser.parse(text.getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(ImportException.class, e -> {
