@@ -66,6 +66,23 @@ class CsvStatementParserTest {
     }
 
     @Test
+    void readsATabSeparatedFileWithGarbledPolishLetters() throws IOException {
+        // UTF-8 read as Windows-1252 and saved again: "Obciążenia" becomes "ObciÄ…Å¼enia".
+        String utf8 = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(',', '\t');
+        StringBuilder garbled = new StringBuilder();
+        for (byte b : utf8.getBytes(StandardCharsets.UTF_8)) {
+            String c = new String(new byte[] {b}, Charset.forName("windows-1252"));
+            garbled.append(c.equals("\ufffd") ? (char) (b & 0xff) : c.charAt(0)); // Windows keeps unassigned bytes
+        }
+        assertThat(garbled).contains("ObciÄ…Å¼enia");
+
+        ParsedStatement s = parser.parse(garbled.toString().getBytes(StandardCharsets.UTF_8));
+        assertThat(s.rows()).hasSize(7);
+        assertThat(s.rows().get(0).description()).isEqualTo("APTEKA TESTOWA TESTOWO POL 2026-11-03");
+        assertThat(s.balanceCheck()).isEqualTo(BalanceCheck.OK);
+    }
+
+    @Test
     void flagsBalancesThatDontAddUp() throws IOException {
         String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(",-45.20,", ",-46.20,");
 

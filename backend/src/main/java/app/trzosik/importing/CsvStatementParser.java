@@ -37,7 +37,7 @@ class CsvStatementParser {
     private static final Charset WINDOWS_1250 = Charset.forName("windows-1250");
 
     ParsedStatement parse(byte[] file) {
-        String text = decode(file);
+        String text = fixMojibake(decode(file));
         char delimiter = detectDelimiter(text);
         List<List<String>> records = tokenize(text, delimiter);
         records.removeIf(r -> r.stream().allMatch(String::isBlank));
@@ -92,6 +92,57 @@ class CsvStatementParser {
                     .decode(bytes).toString();
         } catch (CharacterCodingException e) {
             return new String(file, start, file.length - start, WINDOWS_1250);
+        }
+    }
+
+    private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
+    private static final java.util.regex.Pattern MOJIBAKE =
+            java.util.regex.Pattern.compile("Ä[…™‡]|Å[‚¼º›„ş]|Ã³");
+
+    /**
+     * Undoes UTF-8 that was read as Windows-1252 and saved again (a file
+     * opened and re-saved in Excel shows "ObciÄ…Å¼enia" for "Obciążenia").
+     * Line by line, and only where such sequences appear and the repair is clean.
+     */
+    static String fixMojibake(String text) {
+        if (!MOJIBAKE.matcher(text).find()) {
+            return text;
+        }
+        String[] lines = text.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (MOJIBAKE.matcher(lines[i]).find()) {
+                lines[i] = repairLine(lines[i]);
+            }
+        }
+        return String.join("\n", lines);
+    }
+
+    private static String repairLine(String line) {
+        byte[] bytes = new byte[line.length()];
+        for (int i = 0; i < line.length(); i++) {
+            Integer b = CP1252_BYTE.get(line.charAt(i));
+            if (b == null) {
+                return line;
+            }
+            bytes[i] = (byte) (int) b;
+        }
+        try {
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString();
+        } catch (CharacterCodingException e) {
+            return line;
+        }
+    }
+
+    /** Windows-1252 char → byte; the five unassigned bytes map to the C1 controls, as Windows does. */
+    private static final Map<Character, Integer> CP1252_BYTE = new java.util.HashMap<>();
+
+    static {
+        for (int b = 0; b < 256; b++) {
+            String c = new String(new byte[] {(byte) b}, WINDOWS_1252);
+            CP1252_BYTE.put(c.charAt(0) == '\ufffd' ? (char) b : c.charAt(0), b);
         }
     }
 
