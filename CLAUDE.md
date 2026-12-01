@@ -19,7 +19,8 @@ This file is the single source of truth for the project. Claude Code reads it au
 
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
-- [ ] Milestones 2–7 (see §12)
+- [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (column names of the export still to confirm on a real file)
+- [ ] Milestones 3–7 (see §12); plan for 3 (Wydatki) agreed on 2026-12-01
 
 ---
 
@@ -170,9 +171,9 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `app_user` | id (= `auth_user.id`), household_id, display_name (trzosik profile, package `household`) |
 | `household_invite` | id, household_id, token_hash, created_by, expires_at, used_at, used_by |
 | `account` | id, household_id, owner_user_id, bank, label, type (CHECKING / SAVINGS / CREDIT), currency, `number_hmac` |
-| `import_recipe` | id, fingerprint, kind (CSV / PDF), definition JSONB, source (HAND / AI), validated_at |
-| `import_batch` | id, account_id, recipe_id, file_sha256, period_from, period_to, row_count, status, created_at |
-| `transaction` | id, account_id, import_batch_id, booking_date, amount_minor, currency, merchant_id, category_id, `counterparty_key` (HMAC), `raw_key` (HMAC of the raw description), `description_enc` (BYTEA, optional, encrypted), is_internal, transfer_pair_id, dedup_key (unique) |
+| `import_recipe` | id, fingerprint, kind (CSV / PDF), definition JSONB, source (HAND / AI), validated_at (milestone 6; hand-written recipes live in code, `importing/Recipes.java`) |
+| `import_batch` | id, household_id, created_by, recipe (name), file_sha256 (unique per household), period_from, period_to, row_count, added_count, created_at. No account_id: one Millennium file can hold two accounts. |
+| `transaction` | id, household_id, account_id, import_batch_id, booking_date, amount_minor, currency, merchant_id, category_id, `counterparty_key` (HMAC of the counterparty account number, else of its name), `raw_key` (HMAC of the raw counterparty + description), `counterparty_enc` / `description_enc` (BYTEA, encrypted, only until a merchant is assigned), is_internal, transfer_pair_id, dedup_key (unique) |
 | `merchant` | id, display_name, normalized_name, default_category_id, `is_sensitive` |
 | `category` | id, name_pl, parent_id, sort |
 | `rule` | id, household_id, kind, match JSONB, action JSONB, created_from (USER_CONFIRMED / SYSTEM) |
@@ -184,7 +185,7 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `push_subscription` | id, user_id, endpoint, keys_enc |
 
 **Principles:**
-- Transactions are stored **without raw descriptions** by default. Descriptions map to a known `merchant` via `raw_key` and rules.
+- Raw counterparty names and descriptions are kept encrypted **only until the transaction is mapped to a `merchant`** (via `raw_key` and rules, milestone 3); then they are deleted and the app shows the merchant name. Decided 2026-12-01.
 - Merchants with `is_sensitive = true` (e.g. pharmacy, doctor) are shown only as their category, never by name, in notifications.
 - `monthly_total` and `finding` are derived and can always be rebuilt from transactions.
 

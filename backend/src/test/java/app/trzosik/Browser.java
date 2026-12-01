@@ -54,6 +54,19 @@ public final class Browser {
         return perform(req);
     }
 
+    /** A multipart upload with one file field, like the import screen sends it. */
+    public Response upload(String url, String field, String filename, byte[] content) throws Exception {
+        var req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart(url)
+                .file(new org.springframework.mock.web.MockMultipartFile(field, filename, "text/csv", content));
+        if (sendCsrf) {
+            if (!cookies.containsKey("XSRF-TOKEN")) {
+                get("/api/auth/state");
+            }
+            req.header("X-XSRF-TOKEN", cookies.get("XSRF-TOKEN").getValue());
+        }
+        return perform(req);
+    }
+
     public Cookie cookie(String name) {
         return cookies.get(name);
     }

@@ -1,0 +1,119 @@
+.big {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.card p {
+  margin: 0;
+}
+
+.card p + p {
+  margin-top: 6px;
+}
+
+.section {
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 8px !important;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.amounts {
+  margin-top: 10px !important;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.amounts strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.warn {
+  margin-top: 10px !important;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-top: 1px solid var(--tint);
+}
+
+.rows li:first-child {
+  border-top: 0;
+}
+
+.who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.who strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.picker {
+  position: relative;
+  width: 100%;
+  font-size: 15px;
+  margin-bottom: 16px;
+}
+
+.picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  min-height: 0;
+  cursor: pointer;
+}
+
+.picker:focus-within {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.picker.busy {
+  opacity: 0.6;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+}

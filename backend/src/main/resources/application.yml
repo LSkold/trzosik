@@ -11,6 +11,13 @@ spring:
     locations: classpath:db/migration
   main:
     banner-mode: off
+  servlet:
+    multipart:
+      # Statements stay in memory: the threshold is above the size limit, so
+      # an upload is never written to a temp file (CLAUDE.md §5).
+      max-file-size: 5MB
+      max-request-size: 6MB
+      file-size-threshold: 7MB
   session:
     # Sessions live in Postgres (Spring Session JDBC) so a deploy does not log anyone out.
     timeout: 30d

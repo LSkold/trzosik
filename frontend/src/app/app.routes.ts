@@ -6,6 +6,7 @@ import { Invite } from './auth/invite';
 import { Login } from './auth/login';
 import { Setup } from './auth/setup';
 import { TotpSetup } from './auth/totp-setup';
+import { ImportPage } from './importing/import-page';
 import { Placeholder } from './placeholder';
 
 const app = stageGuard('AUTHENTICATED');
@@ -16,7 +17,7 @@ export const routes: Routes = [
     path: 'wydatki',
     component: Placeholder,
     canActivate: [app],
-    data: { title: 'Wydatki', milestone: 3 },
+    data: { title: 'Wydatki', milestone: 3, importLink: true },
     title: 'Wydatki · Trzosik',
   },
   {
@@ -34,6 +35,7 @@ export const routes: Routes = [
     title: 'Oszczędności · Trzosik',
   },
   { path: 'konto', component: Account, canActivate: [app], title: 'Konto · Trzosik' },
+  { path: 'import', component: ImportPage, canActivate: [app], title: 'Import wyciągu · Trzosik' },
 
   {
     path: 'logowanie',

@@ -1,0 +1,107 @@
+package app.trzosik.importing;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import app.trzosik.importing.ParsedStatement.BalanceCheck;
+import app.trzosik.shared.Money;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class CsvStatementParserTest {
+
+    final CsvStatementParser parser = new CsvStatementParser();
+
+    static byte[] fixture(String name) throws IOException {
+        try (InputStream in = CsvStatementParserTest.class.getResourceAsStream("/fixtures/millennium/" + name)) {
+            return in.readAllBytes();
+        }
+    }
+
+    @Test
+    void readsBothAccountsFromOneFile() throws IOException {
+        ParsedStatement s = parser.parse(fixture("two-accounts.csv"));
+
+        assertThat(s.recipe().name()).isEqualTo("millennium-csv");
+        assertThat(s.rows()).hasSize(7);
+        assertThat(s.rows().stream().map(r -> r.account().replace(" ", "")).distinct())
+                .containsExactly("00116000000000000000002222", "00116000000000000000001111");
+        assertThat(s.balanceCheck()).isEqualTo(BalanceCheck.OK);
+    }
+
+    @Test
+    void repairsTheShiftedSalaryRow() throws IOException {
+        ParsedStatement s = parser.parse(fixture("two-accounts.csv"));
+
+        StatementRow salary = s.rows().getLast();
+        assertThat(s.repairedRows()).isEqualTo(1);
+        assertThat(salary.amountMinor()).isEqualTo(500_000);
+        assertThat(salary.date()).isEqualTo(LocalDate.of(2026, 10, 28));
+        assertThat(salary.description()).isEqualTo("WYNAGRODZENIE 10/2026, PREMIA");
+        assertThat(salary.balanceMinor()).isEqualTo(600_000);
+    }
+
+    @Test
+    void debitsAreNegativeAndCreditsPositive() throws IOException {
+        List<StatementRow> rows = parser.parse(fixture("two-accounts.csv")).rows();
+
+        assertThat(rows.get(0).amountMinor()).isEqualTo(-9_999);
+        assertThat(rows.get(1).amountMinor()).isEqualTo(30_000);
+        assertThat(rows.get(2).amountMinor()).isEqualTo(-30_000);
+    }
+
+    @Test
+    void readsAWindows1250FileWithSemicolons() throws IOException {
+        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8)
+                .replace("\",\"", "\";\"").replace("\",WYNAGRODZENIE", "\";WYNAGRODZENIE")
+                .replace("PREMIA,\"", "PREMIA;\"");
+        ParsedStatement s = parser.parse(text.getBytes(Charset.forName("windows-1250")));
+
+        assertThat(s.rows()).hasSize(7);
+        assertThat(s.rows().get(0).currency()).isEqualTo("PLN");
+        assertThat(s.balanceCheck()).isEqualTo(BalanceCheck.OK);
+    }
+
+    @Test
+    void flagsBalancesThatDontAddUp() throws IOException {
+        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace("\"-45.20\"", "\"-46.20\"");
+
+        assertThat(parser.parse(text.getBytes(StandardCharsets.UTF_8)).balanceCheck()).isEqualTo(BalanceCheck.MISMATCH);
+    }
+
+    @Test
+    void refusesAnUnknownFormat() {
+        byte[] csv = "Data;Kwota;Tytuł\n2026-11-01;-10,00;Test\n".getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> parser.parse(csv))
+                .isInstanceOfSatisfying(ImportException.class,
+                        e -> assertThat(e.code()).isEqualTo(ImportException.Code.UNKNOWN_FORMAT));
+    }
+
+    @Test
+    void stopsOnARowItCannotRead() throws IOException {
+        String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8)
+                .replace("\"2026-10-30\",\"2026-10-30\"", "\"wczoraj\",\"wczoraj\"");
+
+        assertThatThrownBy(() -> parser.parse(text.getBytes(StandardCharsets.UTF_8)))
+                .isInstanceOfSatisfying(ImportException.class, e -> {
+                    assertThat(e.code()).isEqualTo(ImportException.Code.UNREADABLE_ROWS);
+                    assertThat(e.lines()).containsExactly(7);
+                });
+    }
+
+    @Test
+    void parsesPolishAndPlainAmounts() {
+        assertThat(Money.parseMinor("1 234,56")).isEqualTo(123_456);
+        assertThat(Money.parseMinor("-1234.5")).isEqualTo(-123_450);
+        assertThat(Money.parseMinor("1.234,56")).isEqualTo(123_456);
+        assertThat(Money.parseMinor("1,234.56")).isEqualTo(123_456);
+        assertThat(Money.parseMinor("  ")).isNull();
+        assertThatThrownBy(() -> Money.parseMinor("12,345")).isInstanceOf(NumberFormatException.class);
+    }
+}

@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AuthService, Me, errorMessage } from './auth';
 
 @Component({
   selector: 'app-account',
+  imports: [RouterLink],
   styleUrl: './auth-page.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -14,6 +15,14 @@ import { AuthService, Me, errorMessage } from './auth';
         <p class="hint" style="margin:4px 0 0">{{ m.email }} · {{ m.householdName }}</p>
       </section>
     }
+
+    <section class="card">
+      <p style="margin:0 0 4px;font-weight:800">Wyciągi</p>
+      <p class="hint" style="margin:0 0 12px">
+        Eksport CSV z Millennium. Plik nie jest przechowywany.
+      </p>
+      <a class="secondary" routerLink="/import">Zaimportuj wyciąg</a>
+    </section>
 
     <section class="card">
       <p style="margin:0 0 4px;font-weight:800">Zaproś drugą osobę</p>
