@@ -144,6 +144,7 @@ const MESSAGES: Record<string, string> = {
   SETUP_DONE: 'Konto zostało już założone. Zaloguj się.',
   INVITE_INVALID: 'To zaproszenie wygasło albo zostało już użyte.',
   EMPTY_FILE: 'Ten plik jest pusty.',
+  NO_FILE: 'Plik nie dotarł do serwera. Wybierz go jeszcze raz.',
   FILE_TOO_LARGE: 'Plik jest za duży (maksymalnie 5 MB).',
   UNKNOWN_FORMAT: 'Nie rozpoznaję tego pliku. Na razie działa eksport CSV z Millennium.',
   UNREADABLE_ROWS: 'Niektórych wierszy nie da się odczytać.',

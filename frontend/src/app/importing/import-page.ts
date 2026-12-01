@@ -5,6 +5,8 @@ import { formatDate, formatMoney } from '../shared/money';
 import { ImportBatch, ImportPreview, ImportResult, ImportService } from './import.service';
 
 /** Choose a file → see a preview → confirm (CLAUDE.md §5). */
+const FILE_UNREADABLE = 'Nie udało się odczytać pliku z telefonu. Wybierz go jeszcze raz.';
+
 @Component({
   selector: 'app-import-page',
   imports: [RouterLink],
@@ -155,19 +157,29 @@ export class ImportPage implements OnInit {
   protected async choose(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
-    input.value = '';
     if (!file) return;
     this.busy.set(true);
     this.error.set('');
     this.errorLines.set([]);
     try {
-      this.preview.set(await this.imports.preview(file));
+      // Read the file before clearing the input: on iOS, Safari drops a picked
+      // file once the input is reset, and then sends the form without it.
+      let content: Blob;
+      try {
+        content = new Blob([await file.arrayBuffer()], { type: file.type });
+      } catch {
+        this.error.set(FILE_UNREADABLE);
+        return;
+      }
+      input.value = '';
+      this.preview.set(await this.imports.preview(content, file.name));
       this.labels.set({});
     } catch (e) {
       this.error.set(errorMessage(e));
       const lines = (e as { error?: { lines?: number[] } }).error?.lines;
       this.errorLines.set(Array.isArray(lines) ? lines : []);
     } finally {
+      input.value = '';
       this.busy.set(false);
     }
   }
