@@ -39,8 +39,8 @@ class CsvStatementParser {
     ParsedStatement parse(byte[] file) {
         String text = fixMojibake(decode(file));
         char delimiter = detectDelimiter(text);
-        List<List<String>> records = tokenize(text, delimiter);
-        records.removeIf(r -> r.stream().allMatch(String::isBlank));
+        List<Rec> records = tokenize(text, delimiter);
+        records.removeIf(r -> r.fields().stream().allMatch(String::isBlank));
         if (records.isEmpty()) {
             throw new ImportException(Code.EMPTY_FILE);
         }
@@ -55,8 +55,8 @@ class CsvStatementParser {
         int repaired = 0;
         int width = match.headerWidth;
         for (int i = match.headerIndex + 1; i < records.size(); i++) {
-            List<String> fields = records.get(i);
-            int line = i + 1;
+            List<String> fields = records.get(i).fields();
+            int line = records.get(i).line();
             StatementRow row = read(match, fields, line);
             if (row == null) {
                 row = repair(match, fields, width, line);
@@ -97,12 +97,13 @@ class CsvStatementParser {
 
     private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
     private static final java.util.regex.Pattern MOJIBAKE =
-            java.util.regex.Pattern.compile("Ä[…™‡]|Å[‚¼º›„ş]|Ã³");
+            java.util.regex.Pattern.compile("Ä[…™‡„˜†]|Å[‚¼º›„şš»¹ƒ\u0081]|Ã[³“]");
 
     /**
      * Undoes UTF-8 that was read as Windows-1252 and saved again (a file
      * opened and re-saved in Excel shows "ObciÄ…Å¼enia" for "Obciążenia").
-     * Line by line, and only where such sequences appear and the repair is clean.
+     * Once such sequences appear anywhere, every line is repaired where the
+     * repair is clean (plain ASCII lines stay the same either way).
      */
     static String fixMojibake(String text) {
         if (!MOJIBAKE.matcher(text).find()) {
@@ -110,9 +111,7 @@ class CsvStatementParser {
         }
         String[] lines = text.split("\n", -1);
         for (int i = 0; i < lines.length; i++) {
-            if (MOJIBAKE.matcher(lines[i]).find()) {
-                lines[i] = repairLine(lines[i]);
-            }
+            lines[i] = repairLine(lines[i]);
         }
         return String.join("\n", lines);
     }
@@ -163,12 +162,22 @@ class CsvStatementParser {
         return ',';
     }
 
-    /** RFC 4180 style: quoted fields may hold delimiters, newlines and doubled quotes. */
-    static List<List<String>> tokenize(String text, char delimiter) {
-        List<List<String>> records = new ArrayList<>();
+    /** One CSV record and the file line it starts on (1-based). */
+    record Rec(int line, List<String> fields) {}
+
+    /**
+     * RFC 4180 style: a field that starts with a quote may hold delimiters,
+     * newlines and doubled quotes. A quote inside an unquoted value
+     * (e.g. {@code TV 55" SAMSUNG}) is kept as a plain character.
+     */
+    static List<Rec> tokenize(String text, char delimiter) {
+        List<Rec> records = new ArrayList<>();
         List<String> record = new ArrayList<>();
         StringBuilder field = new StringBuilder();
         boolean quoted = false;
+        boolean fieldStarted = false;
+        int line = 1;
+        int recordLine = 1;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (quoted) {
@@ -180,28 +189,35 @@ class CsvStatementParser {
                         quoted = false;
                     }
                 } else {
+                    if (c == '\n') line++;
                     field.append(c);
                 }
-            } else if (c == '"') {
+            } else if (c == '"' && !fieldStarted) {
                 quoted = true;
+                fieldStarted = true;
             } else if (c == delimiter) {
                 record.add(field.toString());
                 field.setLength(0);
+                fieldStarted = false;
             } else if (c == '\n' || c == '\r') {
                 if (c == '\r' && i + 1 < text.length() && text.charAt(i + 1) == '\n') {
                     i++;
                 }
                 record.add(field.toString());
                 field.setLength(0);
-                records.add(record);
+                fieldStarted = false;
+                records.add(new Rec(recordLine, record));
                 record = new ArrayList<>();
+                line++;
+                recordLine = line;
             } else {
                 field.append(c);
+                fieldStarted = true;
             }
         }
         if (field.length() > 0 || !record.isEmpty()) {
             record.add(field.toString());
-            records.add(record);
+            records.add(new Rec(recordLine, record));
         }
         return records;
     }
@@ -211,9 +227,9 @@ class CsvStatementParser {
     private record Match(CsvRecipe recipe, int headerIndex, int headerWidth, Map<Field, Integer> index, char delimiter) {}
 
     /** The first of the first 10 lines whose header names hold every column of a known recipe. */
-    private Optional<Match> findRecipe(List<List<String>> records, char delimiter) {
+    private Optional<Match> findRecipe(List<Rec> records, char delimiter) {
         for (int i = 0; i < Math.min(10, records.size()); i++) {
-            List<String> header = records.get(i).stream().map(CsvStatementParser::normalizeHeader).toList();
+            List<String> header = records.get(i).fields().stream().map(CsvStatementParser::normalizeHeader).toList();
             for (CsvRecipe recipe : Recipes.ALL) {
                 Map<Field, Integer> index = new EnumMap<>(Field.class);
                 for (Map.Entry<Field, String> col : recipe.columns().entrySet()) {
@@ -270,16 +286,21 @@ class CsvStatementParser {
         Long credit = Money.parseMinor(get(m, f, Field.CREDIT));
         boolean hasDebit = debit != null && debit != 0;
         boolean hasCredit = credit != null && credit != 0;
-        if (hasDebit == hasCredit) {
+        if (hasDebit && hasCredit) {
             return null;
+        }
+        if (!hasDebit && !hasCredit) {
+            // "0.00" (e.g. a free fee line) is a real row; both columns empty is not.
+            return debit != null || credit != null ? 0L : null;
         }
         return hasDebit ? -Math.abs(debit) : Math.abs(credit);
     }
 
     /**
-     * Tries the ways a row can be shifted by a column: an unquoted delimiter
-     * inside a text field (too many fields), a missing field (too few), or an
-     * empty field in the wrong place (right count, wrong positions).
+     * Repairs the one shift a real export can have: an unquoted delimiter
+     * inside a free-text column (title, counterparty, type), which gives the
+     * row extra fields. Other misfits are not guessed at: the row is reported
+     * as unreadable rather than stored with the wrong columns.
      */
     private StatementRow repair(Match m, List<String> f, int width, int line) {
         for (List<String> candidate : candidates(m, f, width)) {
@@ -294,34 +315,16 @@ class CsvStatementParser {
     private List<List<String>> candidates(Match m, List<String> f, int width) {
         List<List<String>> out = new ArrayList<>();
         int extra = f.size() - width;
-        if (extra > 0 && extra <= 3) {
-            List<Integer> order = new ArrayList<>();
-            CsvRecipe.TEXT_FIELDS.stream().map(m.index::get).filter(java.util.Objects::nonNull).forEach(order::add);
-            for (int i = 0; i < width; i++) if (!order.contains(i)) order.add(i);
-            for (int at : order) {
-                if (at + extra >= f.size()) continue;
-                List<String> c = new ArrayList<>(f.subList(0, at));
-                c.add(String.join(String.valueOf(m.delimiter), f.subList(at, at + extra + 1)));
-                c.addAll(f.subList(at + extra + 1, f.size()));
-                out.add(c);
-            }
-        } else if (extra < 0 && extra >= -2) {
-            for (int at = 0; at <= f.size(); at++) {
-                List<String> c = new ArrayList<>(f);
-                for (int k = 0; k < -extra; k++) c.add(at, "");
-                out.add(c);
-            }
-        } else if (extra == 0) {
-            for (int remove = 0; remove < f.size(); remove++) {
-                if (!f.get(remove).isBlank()) continue;
-                for (int insert = 0; insert < f.size(); insert++) {
-                    if (insert == remove) continue;
-                    List<String> c = new ArrayList<>(f);
-                    c.remove(remove);
-                    c.add(insert, "");
-                    out.add(c);
-                }
-            }
+        if (extra <= 0 || extra > 3) {
+            return out;
+        }
+        for (CsvRecipe.Field text : CsvRecipe.TEXT_FIELDS) {
+            Integer at = m.index.get(text);
+            if (at == null || at + extra >= f.size()) continue;
+            List<String> c = new ArrayList<>(f.subList(0, at));
+            c.add(String.join(String.valueOf(m.delimiter), f.subList(at, at + extra + 1)));
+            c.addAll(f.subList(at + extra + 1, f.size()));
+            out.add(c);
         }
         return out;
     }

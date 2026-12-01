@@ -185,6 +185,9 @@ export class ImportPage implements OnInit {
       void this.loadBatches();
     } catch (e) {
       this.error.set(errorMessage(e));
+      // This preview can't be confirmed any more: go back to the file picker.
+      const code = (e as { error?: { error?: string } }).error?.error;
+      if (code === 'PREVIEW_EXPIRED' || code === 'ALREADY_IMPORTED') this.preview.set(null);
     } finally {
       this.busy.set(false);
     }

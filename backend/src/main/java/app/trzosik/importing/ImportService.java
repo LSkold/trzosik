@@ -146,7 +146,8 @@ class ImportService {
             rows.addAll(prepare(householdId, accountId, e.getValue(), true));
         }
         int added = transactions.insertNew(householdId, batchId, rows);
-        jdbc.update("update import_batch set added_count = ? where id = ?", added, batchId);
+        jdbc.update("update import_batch set added_count = ? where id = ? and household_id = ?",
+                added, batchId, householdId);
         log.info("Import batch {} for household {}: {} rows, {} added, {} new accounts",
                 batchId, householdId, rows.size(), added, created);
         return new Result(batchId, added, rows.size() - added);
