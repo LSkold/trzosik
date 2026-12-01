@@ -58,12 +58,12 @@ public class Accounts {
      * Creates the account, or returns the existing one if a parallel import
      * created it first (both members confirming at the same moment).
      */
-    public long create(long householdId, long ownerUserId, String bank, String label, String number) {
+    public long create(long householdId, long ownerUserId, String bank, String label, String currency, String number) {
         byte[] hmac = numberHmac(householdId, number);
         jdbc.update("""
-                insert into account (household_id, owner_user_id, bank, label, number_hmac)
-                values (?, ?, ?, ?, ?) on conflict (household_id, number_hmac) do nothing""",
-                householdId, ownerUserId, bank, label, hmac);
+                insert into account (household_id, owner_user_id, bank, label, currency, number_hmac)
+                values (?, ?, ?, ?, ?, ?) on conflict (household_id, number_hmac) do nothing""",
+                householdId, ownerUserId, bank, label, currency, hmac);
         return jdbc.queryForObject("select id from account where household_id = ? and number_hmac = ?",
                 Long.class, householdId, hmac);
     }

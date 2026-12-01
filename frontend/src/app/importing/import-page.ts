@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { errorMessage } from '../auth/auth';
-import { formatDate, formatZl } from '../shared/money';
+import { formatDate, formatMoney } from '../shared/money';
 import { ImportBatch, ImportPreview, ImportResult, ImportService } from './import.service';
 
 /** Choose a file → see a preview → confirm (CLAUDE.md §5). */
@@ -58,10 +58,11 @@ import { ImportBatch, ImportPreview, ImportResult, ImportService } from './impor
           }
           <p class="row amounts">
             <span
-              >Wpływy <strong class="amount">{{ zl(a.incomeMinor) }}</strong></span
+              >Wpływy <strong class="amount">{{ money(a.incomeMinor, a.currency) }}</strong></span
             >
             <span
-              >Wydatki <strong class="amount">{{ zl(a.spendingMinor) }}</strong></span
+              >Wydatki
+              <strong class="amount">{{ money(a.spendingMinor, a.currency) }}</strong></span
             >
           </p>
           <p class="hint">
@@ -82,7 +83,7 @@ import { ImportBatch, ImportPreview, ImportResult, ImportService } from './impor
                 <strong>{{ r.counterparty || r.description || '—' }}</strong>
                 <span class="hint">{{ date(r.date) }}</span>
               </span>
-              <span class="amount">{{ signed(r.amountMinor) }}</span>
+              <span class="amount">{{ money(r.amountMinor, r.currency, true) }}</span>
             </li>
           }
         </ul>
@@ -184,9 +185,8 @@ export class ImportPage implements OnInit {
       void this.loadBatches();
     } catch (e) {
       this.error.set(errorMessage(e));
-      // This preview can't be confirmed any more: go back to the file picker.
-      const code = (e as { error?: { error?: string } }).error?.error;
-      if (code === 'PREVIEW_EXPIRED' || code === 'ALREADY_IMPORTED') this.preview.set(null);
+      // The preview is used up on the server once confirm runs, so go back to the file picker.
+      this.preview.set(null);
     } finally {
       this.busy.set(false);
     }
@@ -199,12 +199,8 @@ export class ImportPage implements OnInit {
     this.errorLines.set([]);
   }
 
-  protected zl(minor: number): string {
-    return formatZl(minor);
-  }
-
-  protected signed(minor: number): string {
-    return formatZl(minor, { sign: true });
+  protected money(minor: number, currency: string, sign = false): string {
+    return formatMoney(minor, currency, { sign });
   }
 
   protected date(iso: string): string {

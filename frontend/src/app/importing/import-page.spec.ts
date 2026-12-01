@@ -19,6 +19,7 @@ const PREVIEW: ImportPreview = {
       last4: '2222',
       known: false,
       label: 'Millennium',
+      currency: 'PLN',
       rows: 2,
       incomeMinor: 30000,
       spendingMinor: 9999,

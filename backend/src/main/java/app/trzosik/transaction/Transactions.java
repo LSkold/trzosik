@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -38,7 +39,19 @@ public class Transactions {
 
     /** Inserts the rows, skipping duplicates. Returns how many were new. */
     public int insertNew(long householdId, long batchId, List<NewTransaction> rows) {
-        int[][] results = jdbc.batchUpdate("""
+        int[][] results;
+        try {
+            results = batchInsert(householdId, batchId, rows);
+        } catch (DataAccessException e) {
+            // The driver's message lists the bound values (dates, amounts). Drop it, keep only counts (CLAUDE.md §8).
+            throw new IllegalStateException("Inserting " + rows.size() + " transactions for household "
+                    + householdId + " failed (" + e.getClass().getSimpleName() + ")");
+        }
+        return Arrays.stream(results).flatMapToInt(Arrays::stream).map(n -> n > 0 ? 1 : 0).sum();
+    }
+
+    private int[][] batchInsert(long householdId, long batchId, List<NewTransaction> rows) {
+        return jdbc.batchUpdate("""
                 insert into transaction (household_id, account_id, import_batch_id, booking_date, amount_minor,
                                          currency, counterparty_key, raw_key, counterparty_enc, description_enc, dedup_key)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -56,7 +69,6 @@ public class Transactions {
                     ps.setBytes(10, r.descriptionEnc());
                     ps.setBytes(11, r.dedupKey());
                 });
-        return Arrays.stream(results).flatMapToInt(Arrays::stream).map(n -> n > 0 ? 1 : 0).sum();
     }
 
     /** How many of these dedup keys are already stored for the household. */

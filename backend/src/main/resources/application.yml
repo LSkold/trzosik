@@ -7,6 +7,9 @@ spring:
     password: ${DB_PASSWORD:trzosik}
     hikari:
       maximum-pool-size: 5
+      data-source-properties:
+        # Keep row values out of driver error messages, which can reach the logs (CLAUDE.md §8).
+        logServerErrorDetail: false
   flyway:
     locations: classpath:db/migration
   main:

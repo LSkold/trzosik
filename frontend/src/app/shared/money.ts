@@ -16,6 +16,16 @@ export function formatZl(minor: number, opts: { decimals?: boolean; sign?: boole
   return `${sign}${grouped}${gr}${NBSP}zł`;
 }
 
+/** Like {@link formatZl}, but with the ISO currency code for anything other than PLN: "1 200,00 EUR". */
+export function formatMoney(
+  minor: number,
+  currency: string,
+  opts: { sign?: boolean } = {},
+): string {
+  const zl = formatZl(minor, opts);
+  return currency === 'PLN' ? zl : zl.replace(/zł$/, currency);
+}
+
 /** "2026-11-03" → "3.11.2026" */
 export function formatDate(iso: string): string {
   const [y, m, d] = iso.split('-');

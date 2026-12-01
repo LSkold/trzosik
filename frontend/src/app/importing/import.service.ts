@@ -7,6 +7,7 @@ export interface AccountPreview {
   last4: string;
   known: boolean;
   label: string;
+  currency: string;
   rows: number;
   incomeMinor: number;
   spendingMinor: number;

@@ -97,6 +97,18 @@ class ImportTest extends IntegrationTest {
     }
 
     @Test
+    void aForeignCurrencyAccountKeepsItsCurrency() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        byte[] eur = new String(CsvStatementParserTest.fixture("two-accounts.csv"), StandardCharsets.UTF_8)
+                .replace(",PLN", ",EUR").getBytes(StandardCharsets.UTF_8);
+
+        Response preview = jan.upload("/api/imports", "file", "eur.csv", eur);
+        assertThat(preview.body().get("accounts").get(0).get("currency").asText()).isEqualTo("EUR");
+        confirm(jan, preview);
+        assertThat(jdbc.queryForList("select distinct currency from account", String.class)).containsExactly("EUR");
+    }
+
+    @Test
     void theSameFileTwiceIsRefused() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         confirm(jan, upload(jan, "two-accounts.csv"));

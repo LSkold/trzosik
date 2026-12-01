@@ -85,6 +85,14 @@ class CsvStatementParserTest {
     }
 
     @Test
+    void findsASemicolonHeaderAfterATitleLine() throws IOException {
+        String text = "Historia transakcji\n\n"
+                + new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(',', ';');
+
+        assertThat(parser.parse(text.getBytes(StandardCharsets.UTF_8)).rows()).hasSize(7);
+    }
+
+    @Test
     void flagsBalancesThatDontAddUp() throws IOException {
         String text = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8).replace(",-45.20,", ",-46.20,");
 

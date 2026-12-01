@@ -40,7 +40,7 @@ class ImportService {
 
     // --- what the screen gets ---
 
-    record AccountPreview(String ref, String last4, boolean known, String label, int rows,
+    record AccountPreview(String ref, String last4, boolean known, String label, String currency, int rows,
                           long incomeMinor, long spendingMinor, int duplicates) {}
 
     record RowPreview(String accountRef, LocalDate date, long amountMinor, String currency,
@@ -95,6 +95,7 @@ class ImportService {
                     .orElse(0);
             accountPreviews.add(new AccountPreview(refs.get(e.getKey()), last4(e.getKey()), known.isPresent(),
                     known.map(Accounts.Account::label).orElse(statement.recipe().bankLabel()),
+                    rows.getFirst().currency(),
                     rows.size(),
                     rows.stream().mapToLong(StatementRow::amountMinor).filter(a -> a > 0).sum(),
                     -rows.stream().mapToLong(StatementRow::amountMinor).filter(a -> a < 0).sum(),
@@ -140,7 +141,8 @@ class ImportService {
                 accountId = known.get().id();
             } else {
                 String label = label(labels.get(refs.get(e.getKey())), statement.recipe().bankLabel());
-                accountId = accounts.create(householdId, userId, statement.recipe().bank(), label, e.getKey());
+                accountId = accounts.create(householdId, userId, statement.recipe().bank(), label,
+                        e.getValue().getFirst().currency(), e.getKey());
                 created++;
             }
             rows.addAll(prepare(householdId, accountId, e.getValue(), true));

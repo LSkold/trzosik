@@ -11,11 +11,13 @@ import com.google.crypto.tink.mac.HmacParameters;
 import com.google.crypto.tink.mac.MacConfig;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Envelope encryption (CLAUDE.md §8): named data keys (DEKs), each a Tink
@@ -32,9 +34,15 @@ public class DataKeys {
     private final Map<String, Aead> cache = new ConcurrentHashMap<>();
     private final Map<String, Mac> macs = new ConcurrentHashMap<>();
 
-    DataKeys(JdbcTemplate jdbc, @Kek Aead kek) {
+    private final TransactionTemplate ownTransaction;
+
+    DataKeys(JdbcTemplate jdbc, @Kek Aead kek, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.kek = kek;
+        // A new key is stored in its own transaction: if the caller's transaction
+        // rolls back, the key (already cached and used) must still be saved.
+        this.ownTransaction = new TransactionTemplate(transactions);
+        this.ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** A deterministic HMAC-SHA256 (32 bytes, no Tink prefix) of {@code data} under the named key. */
@@ -97,14 +105,21 @@ public class DataKeys {
     /** Loads the named keyset, creating and storing it (wrapped by the KEK) on first use. */
     private KeysetHandle keyset(String name, Parameters fresh) throws GeneralSecurityException {
         byte[] associated = ("data_key:" + name).getBytes(StandardCharsets.UTF_8);
-        List<byte[]> rows = jdbc.queryForList("select keyset_enc from data_key where name = ?", byte[].class, name);
-        if (rows.isEmpty()) {
-            KeysetHandle handle = KeysetHandle.generateNew(fresh);
-            byte[] wrapped = TinkProtoKeysetFormat.serializeEncryptedKeyset(handle, kek, associated);
-            jdbc.update("insert into data_key (name, keyset_enc) values (?, ?) on conflict (name) do nothing",
-                    name, wrapped);
-            rows = jdbc.queryForList("select keyset_enc from data_key where name = ?", byte[].class, name);
+        byte[] stored = ownTransaction.execute(status -> find(name));
+        if (stored == null) {
+            byte[] wrapped = TinkProtoKeysetFormat.serializeEncryptedKeyset(
+                    KeysetHandle.generateNew(fresh), kek, associated);
+            stored = ownTransaction.execute(status -> {
+                jdbc.update("insert into data_key (name, keyset_enc) values (?, ?) on conflict (name) do nothing",
+                        name, wrapped);
+                return find(name);
+            });
         }
-        return TinkProtoKeysetFormat.parseEncryptedKeyset(rows.getFirst(), kek, associated);
+        return TinkProtoKeysetFormat.parseEncryptedKeyset(stored, kek, associated);
+    }
+
+    private byte[] find(String name) {
+        return jdbc.queryForList("select keyset_enc from data_key where name = ?", byte[].class, name)
+                .stream().findFirst().orElse(null);
     }
 }

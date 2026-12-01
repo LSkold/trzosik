@@ -38,14 +38,25 @@ class CsvStatementParser {
 
     ParsedStatement parse(byte[] file) {
         String text = fixMojibake(decode(file));
-        char delimiter = detectDelimiter(text);
-        List<Rec> records = tokenize(text, delimiter);
-        records.removeIf(r -> r.fields().stream().allMatch(String::isBlank));
-        if (records.isEmpty()) {
+        if (text.isBlank()) {
             throw new ImportException(Code.EMPTY_FILE);
         }
-        Match match = findRecipe(records, delimiter)
-                .orElseThrow(() -> new ImportException(Code.UNKNOWN_FORMAT));
+        // The header may follow a blank or title line, so each delimiter is tried while looking for it.
+        List<Rec> records = null;
+        Match match = null;
+        for (char delimiter : delimiters(text)) {
+            List<Rec> candidate = tokenize(text, delimiter);
+            candidate.removeIf(r -> r.fields().stream().allMatch(String::isBlank));
+            Optional<Match> found = findRecipe(candidate, delimiter);
+            if (found.isPresent()) {
+                records = candidate;
+                match = found.get();
+                break;
+            }
+        }
+        if (match == null) {
+            throw new ImportException(Code.UNKNOWN_FORMAT);
+        }
         if (records.size() - match.headerIndex - 1 > MAX_ROWS) {
             throw new ImportException(Code.TOO_MANY_ROWS);
         }
@@ -143,6 +154,16 @@ class CsvStatementParser {
             String c = new String(new byte[] {(byte) b}, WINDOWS_1252);
             CP1252_BYTE.put(c.charAt(0) == '\ufffd' ? (char) b : c.charAt(0), b);
         }
+    }
+
+    /** The detected delimiter first, then the others. */
+    private static List<Character> delimiters(String text) {
+        char first = detectDelimiter(text.stripLeading());
+        List<Character> all = new ArrayList<>(List.of(first));
+        for (char c : new char[] {',', ';', '\t'}) {
+            if (c != first) all.add(c);
+        }
+        return all;
     }
 
     /** The most frequent of {@code , ; tab} in the first line, outside quotes. */

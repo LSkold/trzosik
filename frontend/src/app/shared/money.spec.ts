@@ -1,4 +1,4 @@
-import { formatDate, formatZl } from './money';
+import { formatDate, formatMoney, formatZl } from './money';
 
 const nb = (s: string) => s.replace(/ /g, ' ');
 
@@ -13,6 +13,13 @@ describe('formatZl', () => {
     expect(formatZl(5)).toBe(nb('0,05 zł'));
     expect(formatZl(-4520)).toBe(nb('−45,20 zł'));
     expect(formatZl(100000, { decimals: false, sign: true })).toBe(nb('+1 000 zł'));
+  });
+});
+
+describe('formatMoney', () => {
+  it('shows zł for PLN and the code for other currencies', () => {
+    expect(formatMoney(120000, 'PLN')).toBe(nb('1 200,00 zł'));
+    expect(formatMoney(120000, 'EUR')).toBe(nb('1 200,00 EUR'));
   });
 });
 
