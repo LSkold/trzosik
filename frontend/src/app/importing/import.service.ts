@@ -56,9 +56,9 @@ export interface ImportBatch {
 export class ImportService {
   private readonly http = inject(HttpClient);
 
-  preview(file: File): Promise<ImportPreview> {
+  preview(content: Blob, name: string): Promise<ImportPreview> {
     const form = new FormData();
-    form.append('file', file, file.name);
+    form.append('file', content, name);
     return firstValueFrom(this.http.post<ImportPreview>('/api/imports', form));
   }
 

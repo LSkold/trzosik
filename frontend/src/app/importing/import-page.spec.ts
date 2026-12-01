@@ -56,7 +56,12 @@ describe('ImportPage', () => {
     const file = new File(['x'], 'wyciag.csv', { type: 'text/csv' });
     Object.defineProperty(input, 'files', { value: [file] });
     input.dispatchEvent(new Event('change'));
-    http.expectOne({ method: 'POST', url: '/api/imports' }).flush(PREVIEW);
+    await settle();
+    const upload = http.expectOne({ method: 'POST', url: '/api/imports' });
+    const sent = (upload.request.body as FormData).get('file') as File;
+    expect(sent.name).toBe('wyciag.csv');
+    expect(await sent.text()).toBe('x');
+    upload.flush(PREVIEW);
     await settle();
     fixture.detectChanges();
 
