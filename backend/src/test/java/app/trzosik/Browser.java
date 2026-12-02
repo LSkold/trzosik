@@ -42,7 +42,15 @@ public final class Browser {
     }
 
     public Response post(String url, Object body) throws Exception {
-        MockHttpServletRequestBuilder req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(url)
+        return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(url), body);
+    }
+
+    public Response put(String url, Object body) throws Exception {
+        return send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(url), body);
+    }
+
+    private Response send(MockHttpServletRequestBuilder builder, Object body) throws Exception {
+        MockHttpServletRequestBuilder req = builder
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body == null ? "{}" : JSON.writeValueAsString(body));
         if (sendCsrf) {

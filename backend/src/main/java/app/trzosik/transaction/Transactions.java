@@ -29,7 +29,15 @@ public class Transactions {
             byte[] rawKey,
             byte[] counterpartyEnc,
             byte[] descriptionEnc,
-            byte[] dedupKey) {}
+            byte[] dedupKey,
+            Long merchantId,
+            Long categoryId,
+            String categorySource) {}
+
+    /** The AEAD context of a transaction's encrypted text: binds it to its row and field. */
+    public static String textContext(byte[] dedupKey, String field) {
+        return "transaction:" + HexFormat.of().formatHex(dedupKey) + ":" + field;
+    }
 
     private final JdbcTemplate jdbc;
 
@@ -53,8 +61,9 @@ public class Transactions {
     private int[][] batchInsert(long householdId, long batchId, List<NewTransaction> rows) {
         return jdbc.batchUpdate("""
                 insert into transaction (household_id, account_id, import_batch_id, booking_date, amount_minor,
-                                         currency, counterparty_key, raw_key, counterparty_enc, description_enc, dedup_key)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         currency, counterparty_key, raw_key, counterparty_enc, description_enc, dedup_key,
+                                         merchant_id, category_id, category_source)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (dedup_key) do nothing""",
                 rows, 500, (ps, r) -> {
                     ps.setLong(1, householdId);
@@ -68,15 +77,23 @@ public class Transactions {
                     ps.setBytes(9, r.counterpartyEnc());
                     ps.setBytes(10, r.descriptionEnc());
                     ps.setBytes(11, r.dedupKey());
+                    ps.setObject(12, r.merchantId(), java.sql.Types.BIGINT);
+                    ps.setObject(13, r.categoryId(), java.sql.Types.BIGINT);
+                    ps.setString(14, r.categorySource());
                 });
     }
 
     /** How many of these dedup keys are already stored for the household. */
     public int countExisting(long householdId, List<byte[]> dedupKeys) {
-        if (dedupKeys.isEmpty()) {
-            return 0;
-        }
+        return existing(householdId, dedupKeys).size();
+    }
+
+    /** The dedup keys (hex) of these that are already stored for the household. */
+    public Set<String> existing(long householdId, List<byte[]> dedupKeys) {
         Set<String> found = new HashSet<>();
+        if (dedupKeys.isEmpty()) {
+            return found;
+        }
         HexFormat hex = HexFormat.of();
         for (int from = 0; from < dedupKeys.size(); from += 1000) {
             List<byte[]> chunk = new ArrayList<>(dedupKeys.subList(from, Math.min(dedupKeys.size(), from + 1000)));
@@ -90,6 +107,6 @@ public class Transactions {
                 found.add(hex.formatHex(rs.getBytes(1)));
             });
         }
-        return found.size();
+        return found;
     }
 }

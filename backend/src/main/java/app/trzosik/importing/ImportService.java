@@ -1,5 +1,6 @@
 package app.trzosik.importing;
 
+import app.trzosik.category.Categorizer;
 import app.trzosik.household.Accounts;
 import app.trzosik.importing.ImportException.Code;
 import app.trzosik.shared.crypto.DataKeys;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -59,15 +61,17 @@ class ImportService {
     private final Accounts accounts;
     private final Transactions transactions;
     private final DataKeys keys;
+    private final Categorizer categorizer;
     private final JdbcTemplate jdbc;
 
     ImportService(CsvStatementParser parser, ImportPreviews previews, Accounts accounts,
-                  Transactions transactions, DataKeys keys, JdbcTemplate jdbc) {
+                  Transactions transactions, DataKeys keys, Categorizer categorizer, JdbcTemplate jdbc) {
         this.parser = parser;
         this.previews = previews;
         this.accounts = accounts;
         this.transactions = transactions;
         this.keys = keys;
+        this.categorizer = categorizer;
         this.jdbc = jdbc;
     }
 
@@ -150,9 +154,10 @@ class ImportService {
         int added = transactions.insertNew(householdId, batchId, rows);
         jdbc.update("update import_batch set added_count = ? where id = ? and household_id = ?",
                 added, batchId, householdId);
+        int total = statement.rows().size();
         log.info("Import batch {} for household {}: {} rows, {} added, {} new accounts",
-                batchId, householdId, rows.size(), added, created);
-        return new Result(batchId, added, rows.size() - added);
+                batchId, householdId, total, added, created);
+        return new Result(batchId, added, total - added);
     }
 
     List<Batch> batches(long householdId) {
@@ -168,28 +173,60 @@ class ImportService {
     // --- keys and encryption ---
 
     /**
-     * HMAC keys and (optionally) encrypted texts for each row. The dedup key is
-     * HMAC(account, date, amount, raw_key, ordinal of identical rows that day),
-     * so two equal coffees on one day stay two rows, and re-imports match.
+     * HMAC keys for each row and, when storing, its merchant, category and
+     * encrypted texts. The dedup key is HMAC(account, date, amount, raw_key,
+     * ordinal of identical rows that day), so two equal coffees on one day
+     * stay two rows, and re-imports match.
      */
-    private List<NewTransaction> prepare(long householdId, long accountId, List<StatementRow> rows, boolean encrypt) {
+    private List<NewTransaction> prepare(long householdId, long accountId, List<StatementRow> rows, boolean store) {
         String hk = Accounts.hmacKey(householdId);
         Map<String, Integer> ordinals = new HashMap<>();
-        List<NewTransaction> out = new ArrayList<>(rows.size());
+        List<byte[]> rawKeys = new ArrayList<>(rows.size());
+        List<byte[]> dedupKeys = new ArrayList<>(rows.size());
         for (StatementRow r : rows) {
             byte[] rawKey = keys.hmac(hk, "raw:" + norm(r.counterparty()) + "\u001f" + norm(r.description()));
             String base = accountId + "|" + r.date() + "|" + r.amountMinor() + "|" + HEX.formatHex(rawKey);
             int ordinal = ordinals.merge(base, 1, Integer::sum);
-            byte[] dedupKey = keys.hmac(hk, "dedup:" + base + "|" + ordinal);
+            rawKeys.add(rawKey);
+            dedupKeys.add(keys.hmac(hk, "dedup:" + base + "|" + ordinal));
+        }
+        // Only rows not stored yet are categorized, so a re-import creates no merchants for skipped duplicates.
+        List<Integer> fresh = new ArrayList<>();
+        List<Categorizer.Assignment> categories = new ArrayList<>();
+        if (store) {
+            Set<String> stored = transactions.existing(householdId, dedupKeys);
+            for (int i = 0; i < rows.size(); i++) {
+                if (!stored.contains(HEX.formatHex(dedupKeys.get(i)))) {
+                    fresh.add(i);
+                }
+            }
+            categories = categorizer.assign(householdId, fresh.stream()
+                    .map(i -> new Categorizer.Input(rows.get(i).counterparty(), rows.get(i).description(),
+                            rows.get(i).amountMinor()))
+                    .toList());
+        }
+        List<NewTransaction> out = new ArrayList<>(rows.size());
+        for (int f = 0; f < fresh.size(); f++) {
+            int i = fresh.get(f);
+            StatementRow r = rows.get(i);
+            byte[] dedupKey = dedupKeys.get(i);
+            Categorizer.Assignment a = categories.get(f);
             byte[] counterpartyEnc = null;
             byte[] descriptionEnc = null;
-            if (encrypt) {
-                String ctx = "transaction:" + HEX.formatHex(dedupKey);
-                counterpartyEnc = encrypt(householdId, r.counterparty(), ctx + ":counterparty");
-                descriptionEnc = encrypt(householdId, r.description(), ctx + ":description");
+            if (a.keepTexts()) {
+                counterpartyEnc = encrypt(householdId, r.counterparty(), Transactions.textContext(dedupKey, "counterparty"));
+                descriptionEnc = encrypt(householdId, r.description(), Transactions.textContext(dedupKey, "description"));
             }
             out.add(new NewTransaction(accountId, r.date(), r.amountMinor(), r.currency(),
-                    counterpartyKey(householdId, r), rawKey, counterpartyEnc, descriptionEnc, dedupKey));
+                    counterpartyKey(householdId, r), rawKeys.get(i), counterpartyEnc, descriptionEnc, dedupKey,
+                    a.merchantId(), a.categoryId(), a.source().name()));
+        }
+        if (!store) {
+            for (int i = 0; i < rows.size(); i++) {
+                StatementRow r = rows.get(i);
+                out.add(new NewTransaction(accountId, r.date(), r.amountMinor(), r.currency(), null, rawKeys.get(i),
+                        null, null, dedupKeys.get(i), null, null, null));
+            }
         }
         return out;
     }

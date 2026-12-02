@@ -18,7 +18,7 @@ class TransactionsTest extends IntegrationTest {
     void aFailedInsertDoesNotCarryRowValuesIntoTheError() {
         // No such account or batch: the insert fails on a foreign key.
         NewTransaction row = new NewTransaction(999, LocalDate.of(2026, 11, 3), -123456, "PLN",
-                null, new byte[] {1}, null, null, new byte[] {2});
+                null, new byte[] {1}, null, null, new byte[] {2}, null, null, null);
 
         assertThatThrownBy(() -> transactions.insertNew(999, 999, List.of(row)))
                 .isInstanceOf(IllegalStateException.class)

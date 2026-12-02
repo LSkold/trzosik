@@ -6,6 +6,7 @@ import { Invite } from './auth/invite';
 import { Login } from './auth/login';
 import { Setup } from './auth/setup';
 import { TotpSetup } from './auth/totp-setup';
+import { AssignPage } from './category/assign-page';
 import { ImportPage } from './importing/import-page';
 import { Placeholder } from './placeholder';
 
@@ -31,11 +32,17 @@ export const routes: Routes = [
     path: 'oszczednosci',
     component: Placeholder,
     canActivate: [app],
-    data: { title: 'Oszczędności', milestone: 7 },
+    data: { title: 'Oszczędności', milestone: 6 },
     title: 'Oszczędności · Trzosik',
   },
   { path: 'konto', component: Account, canActivate: [app], title: 'Konto · Trzosik' },
   { path: 'import', component: ImportPage, canActivate: [app], title: 'Import wyciągu · Trzosik' },
+  {
+    path: 'przypisz',
+    component: AssignPage,
+    canActivate: [app],
+    title: 'Przypisz kategorie · Trzosik',
+  },
 
   {
     path: 'logowanie',
