@@ -12,7 +12,8 @@ This file is the single source of truth for the project. Claude Code reads it au
 - **Users:** Łukasz and his wife only, both on iPhone. The app is private and never public.
 - **Goal:** built for us first. It goes further (other families, modest passive income) only if it proves useful in our own home.
 - **Approach:** one household budget, not a "fair split" between partners. We're looking for savings, not settling who pays what.
-- **Tone:** computed facts only, e.g. "Zakupy online +12% vs październik". No AI-written commentary or advice in the UI.
+- **Tone:** computed facts only, e.g. "Zakupy online +12% vs październik". No commentary or advice in the UI.
+- **No AI in the app** (decided 2026-12-02): no LLM or other AI service reads our data or runs inside the app. Import, categorization and the offers check are deterministic code with tests. AI is only a tool for writing that code.
 - **Language:** UI in Polish. Code, commits, comments and docs in English.
 
 ## 2. Status
@@ -20,7 +21,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
-- [ ] Milestones 3–7 (see §12); plan for 3 (Wydatki) agreed on 2026-12-01
+- [ ] Milestones 3–6 (see §12); plan for 3 (Wydatki) agreed on 2026-12-01
 
 ---
 
@@ -106,7 +107,7 @@ Bottom nav, three tabs: **Wydatki · Subskrypcje · Oszczędności**.
 - Safety cushion: how many months of spending our savings cover.
 - **Weekly offers check:** our own banks first (Millennium, PKO BP, Pekao): official savings and deposit offers. Only if none of them is better, other options (e.g. government bonds).
   - Each rate is stored with its date, source URL and conditions (new money only, end date, limits).
-  - **AI can make mistakes.** Code checks every result:
+  - Each bank's public offer page is read by a hand-written parser (no AI). A page that no longer parses is reported, never guessed. Code checks every result:
     - the rate is in a plausible range (e.g. 0–10%);
     - a big change vs last week is flagged as `SUSPECT`;
     - the source link is always shown;
@@ -131,18 +132,29 @@ Bank fees (e.g. SMS notifications), deferred payments (PayU / PayPo), irregular 
 **Pipeline:**
 
 1. Compute the file **fingerprint**: for CSV, the normalized header row; for PDF, the bank name plus a layout signature from PDFBox text.
-2. **Known fingerprint:** apply the saved **recipe** with plain Java.
+2. **Known fingerprint:** apply its hand-written **recipe** (in code, `importing/Recipes.java`) with plain Java.
    - CSV recipe: a column mapping (date, amount, counterparty, description, account), date format, decimal separator, encoding, rows to skip.
    - PDF recipe: a regex over the text that PDFBox extracts locally.
-3. **New fingerprint** (Milestone 6): mask a small sample (names → `<NAME>`, account numbers → `<ACC>`), ask the AI **only for a recipe**, then test it on the whole file. The parsed totals must match the change in balance. Only then save it.
-4. **The AI never sees a full statement.** It sees only one masked sample per bank format, once.
-5. After parsing, **delete the uploaded file**. Keep only the transactions plus the file's SHA-256 (to block a second import of the same file).
-6. **Dedup:** a stable key per row, `HMAC(account_id, booking_date, amount_minor, raw_key, ordinal_in_day)`. Re-importing an overlapping period must not duplicate rows.
+3. **Unknown fingerprint:** refuse the file ("Nie rozpoznaję tego pliku"). A new bank format gets a hand-written recipe in a PR, tested on a synthetic fixture that mimics the real layout, and checked against the change in balance.
+4. After parsing, **delete the uploaded file**. Keep only the transactions plus the file's SHA-256 (to block a second import of the same file).
+5. **Dedup:** a stable key per row, `HMAC(account_id, booking_date, amount_minor, raw_key, ordinal_in_day)`. Re-importing an overlapping period must not duplicate rows.
 
 **Known Millennium CSV issues** (the parser must handle them, with tests):
 - Salary rows were once noted as shifted by one column; on 2026-12-01 Łukasz saw no shift in a real export (debits in Obciążenia, credits in Uznania). The parser still repairs a one-column shift (e.g. an unquoted comma in a title) and checks the running balance, as a safeguard.
 - Values are unquoted. Own account numbers start with `PL`; counterparty account numbers don't. Both normalize to the same HMAC.
 - One export file can hold **two accounts**. Split by the account column.
+
+### Categorization (deterministic, milestone 3)
+
+Every transaction gets a merchant and a category by plain code, the same way every time:
+
+1. **Normalize** the counterparty name (or the description when it is empty): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names. "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household.
+2. **Priority**, first match wins:
+   1. the household's own choice: once someone picks a category for a merchant, it applies to all its transactions, past and future;
+   2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests;
+   3. direction: money in with no match → Wpływy;
+   4. otherwise "Bez kategorii", shown on the screen for one-tap assignment.
+3. A refund (money in at a merchant with a spending category) lowers that category's spending; it is not income.
 
 **Test fixtures:** synthetic only, hand-written to mimic the real format. **Never commit real statements**; see §8.
 
@@ -172,7 +184,6 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `app_user` | id (= `auth_user.id`), household_id, display_name (trzosik profile, package `household`) |
 | `household_invite` | id, household_id, token_hash, created_by, expires_at, used_at, used_by |
 | `account` | id, household_id, owner_user_id, bank, label, type (CHECKING / SAVINGS / CREDIT), currency, `number_hmac` |
-| `import_recipe` | id, fingerprint, kind (CSV / PDF), definition JSONB, source (HAND / AI), validated_at (milestone 6; hand-written recipes live in code, `importing/Recipes.java`) |
 | `import_batch` | id, household_id, created_by, recipe (name), file_sha256 (unique per household), period_from, period_to, row_count, added_count, created_at. No account_id: one Millennium file can hold two accounts. |
 | `transaction` | id, household_id, account_id, import_batch_id, booking_date, amount_minor, currency, merchant_id, category_id, `counterparty_key` (HMAC of the counterparty account number, else of its name), `raw_key` (HMAC of the raw counterparty + description), `counterparty_enc` / `description_enc` (BYTEA, encrypted, only until a merchant is assigned), is_internal, transfer_pair_id, dedup_key (unique) |
 | `merchant` | id, display_name, normalized_name, default_category_id, `is_sensitive` |
@@ -217,9 +228,8 @@ These are hard rules. Claude Code must follow them in every PR.
 - TOTP secrets are encrypted with Tink (data key `auth-totp`, wrapped by the KEK); recovery codes and invite tokens are stored as SHA-256 only.
 - Every query is scoped by `household_id`, checked in the service layer, not just the controller.
 
-**AI**
-- Only masked samples (import recipes) and public bank offer pages (savings check). Never real transactions.
-- Before using an AI provider, check its API terms on data retention and training.
+**No AI**
+- The app calls no AI or LLM service, with any data, masked or not. Transactions never leave our server except in the encrypted backup.
 
 **Repo**
 - **Never commit real statements, exports or personal data.** `.gitignore` must cover `*.csv`, `*.pdf` and `*.xlsx` outside `**/test/resources/fixtures/`, plus `private/` and `.env*`.
@@ -358,7 +368,7 @@ Each milestone should be usable on the phone before the next one starts.
    - Login with 2FA (own `auth` module).
    - Running on the Hetzner server behind Tailscale (sidecar), with CI and auto-deploy on merge.
    - "Add to Home Screen" works on iPhone.
-2. **Millennium CSV import** with a hand-written mapping (no AI yet). Includes:
+2. **Millennium CSV import** with a hand-written mapping. Includes:
    - preview and confirm;
    - dedup;
    - file deletion;
@@ -374,12 +384,11 @@ Each milestone should be usable on the phone before the next one starts.
    - mortgage;
    - .ics calendar events;
    - web push reminders.
-6. **AI recipes for import:** masked sample → recipe → validation against the balance change. This replaces the hand-written mappings.
-7. **Savings:**
+6. **Savings:**
    - month-end balances and the real rate;
    - the cushion;
    - promo alerts;
-   - the weekly offers check with sanity checks.
+   - the weekly offers check (hand-written parsers per bank) with sanity checks.
 
 ---
 
@@ -389,5 +398,4 @@ Each milestone should be usable on the phone before the next one starts.
 - Domain?
 - Off-site backup target: Backblaze B2 (EU) or another provider outside Hetzner?
 - Pekao export format: CSV or PDF?
-- Which AI provider for import recipes and the offers check, and do its API terms fit?
 - Bank data later: stay with CSV/PDF, or use an aggregator (Synci, Kontomatik, Salt Edge…)?
