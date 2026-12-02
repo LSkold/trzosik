@@ -116,7 +116,8 @@ class Merchants {
                    set category_id = ?, category_source = 'USER', counterparty_enc = null, description_enc = null
                  where merchant_id = ? and household_id = ? and amount_minor > 0
                    and amount_minor <= (select coalesce(max(-amount_minor), 0) from transaction
-                                         where merchant_id = ? and household_id = ? and amount_minor < 0)""",
+                                         where merchant_id = ? and household_id = ? and amount_minor < 0
+                                           and not is_internal)""",
                 categoryId, merchantId, householdId, merchantId, householdId);
         log.info("Household {} chose category {} for merchant {}: {} payments, {} refunds", householdId, categoryId,
                 merchantId, payments, refunds);

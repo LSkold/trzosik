@@ -128,7 +128,7 @@ public class Categorizer {
     private long storedBiggestPayment(long householdId, long merchantId) {
         Long max = jdbc.queryForObject("""
                 select max(-amount_minor) from transaction
-                 where household_id = ? and merchant_id = ? and amount_minor < 0""", Long.class, householdId, merchantId);
+                 where household_id = ? and merchant_id = ? and amount_minor < 0 and not is_internal""", Long.class, householdId, merchantId);
         return max == null ? 0 : max;
     }
 

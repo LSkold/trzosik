@@ -101,7 +101,8 @@ class CategorizationTest extends IntegrationTest {
                    and (description_enc is not null or counterparty_enc is not null)""",
                 Integer.class)).isZero();
         assertThat(jdbc.queryForObject("""
-                select count(*) from transaction where category_source = 'NONE' and description_enc is null""",
+                select count(*) from transaction where category_source = 'NONE' and description_enc is null
+                   and not is_internal""",
                 Integer.class)).isZero();
     }
 
@@ -156,6 +157,11 @@ class CategorizationTest extends IntegrationTest {
         Browser jan = member("Dom Testowy", "jan@example.test");
         importFile(jan, "two-accounts.csv");
         long person = merchantOf(-30000); // JAN TESTOWY: −300 out, +300 in
+        // Not transfers between our accounts here: someone paid 300 and gave it back.
+        for (long amount : new long[] {-30000, 30000}) {
+            long id = jdbc.queryForObject("select id from transaction where amount_minor = ?", Long.class, amount);
+            jan.put("/api/transactions/" + id + "/internal", Map.of("internal", false));
+        }
 
         jan.put("/api/merchants/" + person + "/category", Map.of("categoryId", CategoryCode.OTHER.id));
         assertThat(categoriesByAmount()).containsEntry(-30000L, "OTHER/USER")
@@ -178,10 +184,14 @@ class CategorizationTest extends IntegrationTest {
         Browser jan = member("Dom Testowy", "jan@example.test");
         importFile(jan, "two-accounts.csv");
         long shop = merchantOf(-4520);
+        // Unmark the transfer between our accounts so a second merchant waits in the list.
+        long transfer = jdbc.queryForObject("select id from transaction where amount_minor = -30000", Long.class);
+        jan.put("/api/transactions/" + transfer + "/internal", Map.of("internal", false));
 
         Response r = jan.get("/api/merchants/uncategorized?exclude=" + shop);
-        assertThat(r.body().get("total").asInt()).isEqualTo(1);
-        assertThat(r.body().get("merchants")).isEmpty();
+        assertThat(r.body().get("total").asInt()).isEqualTo(2);
+        assertThat(r.body().get("merchants")).hasSize(1);
+        assertThat(r.body().get("merchants").get(0).get("name").asText()).isEqualTo("Jan Testowy");
     }
 
     @Test
@@ -276,7 +286,7 @@ class CategorizationTest extends IntegrationTest {
         backfill.run(null); // the broken ciphertext can't be decrypted
 
         assertThat(jdbc.queryForObject("select count(*) from transaction where category_source is null",
-                Integer.class)).as("left for the next start").isEqualTo(2);
+                Integer.class)).as("left for the next start (transfers keep no texts)").isEqualTo(1);
     }
 
     @Test

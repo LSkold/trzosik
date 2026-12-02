@@ -142,7 +142,7 @@ class SpendingTest extends IntegrationTest {
         // They are not waiting in "Przypisz" either, and are listed separately.
         assertThat(jan.get("/api/merchants/uncategorized").body().get("merchants").toString())
                 .doesNotContain("Jan Testowy");
-        JsonNode internal = jan.get("/api/spending/transactions?month=2026-11&internal=true").body();
+        JsonNode internal = jan.get("/api/spending/transactions?month=2026-11&internal=true").body().get("rows");
         assertThat(internal).hasSize(2);
         assertThat(internal.get(0).get("internalSource").asText()).isEqualTo("ACCOUNT");
     }
@@ -197,8 +197,9 @@ class SpendingTest extends IntegrationTest {
 
         Response r = jan.get("/api/spending/transactions?month=2026-11&category=1");   // Spożywcze
         assertThat(r.status()).isEqualTo(200);
-        assertThat(r.body()).hasSize(1);
-        JsonNode row = r.body().get(0);
+        assertThat(r.body().get("total").asInt()).isEqualTo(1);
+        assertThat(r.body().get("rows")).hasSize(1);
+        JsonNode row = r.body().get("rows").get(0);
         assertThat(row.get("date").asText()).isEqualTo("2026-11-05");
         assertThat(row.get("amountMinor").asLong()).isEqualTo(-25_000);
         assertThat(row.get("merchant").asText()).isEqualTo("Żabka");
@@ -233,11 +234,65 @@ class SpendingTest extends IntegrationTest {
         ewa.post("/api/auth/totp/confirm", Map.of("code", TotpCodes.at(secret, clock.instant())));
 
         assertThat(summary(ewa, "?month=2026-11").get("spendingMinor").asLong()).isZero();
-        assertThat(ewa.get("/api/spending/transactions?month=2026-11").body()).isEmpty();
+        assertThat(ewa.get("/api/spending/transactions?month=2026-11").body().get("rows")).isEmpty();
         assertThat(ewa.put("/api/transactions/" + transfer + "/internal", Map.of("internal", true)).status())
                 .isEqualTo(404);
         assertThat(jdbc.queryForObject("select is_internal from transaction where id = ?", Boolean.class, transfer))
                 .isFalse();
+    }
+
+    @Test
+    void aTransferKeepsNoTexts() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from transaction where is_internal
+                   and (counterparty_enc is not null or description_enc is not null)""", Integer.class)).isZero();
+
+        importFile(jan, "two-months.csv");
+        long transfer = transactionId(-100_000);
+        jan.put("/api/transactions/" + transfer + "/internal", Map.of("internal", true));
+        assertThat(jdbc.queryForObject("select description_enc is null from transaction where id = ?",
+                Boolean.class, transfer)).isTrue();
+    }
+
+    @Test
+    void aMonthWithOnlyTransfersIsNotOffered() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-months.csv");
+        jdbc.update("update transaction set booking_date = date '2026-12-01', is_internal = true where amount_minor = -100000");
+
+        clock.set(Instant.parse("2026-12-02T10:00:00Z"));
+        JsonNode s = summary(jan, "");
+        assertThat(s.get("month").asText()).isEqualTo("2026-11");
+        assertThat(s.get("months").toString()).isEqualTo("[\"2026-11\",\"2026-10\"]");
+    }
+
+    @Test
+    void rowsWithoutACategoryYetStillCountByDirection() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-months.csv");
+        jdbc.update("update transaction set category_id = null, category_source = null where booking_date >= date '2026-11-01'");
+
+        JsonNode nov = summary(jan, "?month=2026-11");
+        assertThat(nov.get("incomeMinor").asLong()).isEqualTo(400_000);
+        assertThat(nov.get("spendingMinor").asLong()).isEqualTo(133_500);
+        JsonNode list = jan.get("/api/spending/transactions?month=2026-11&category=14").body();
+        assertThat(list.get("total").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    void aTransferIsNotTheBiggestPaymentForRefunds() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");   // JAN TESTOWY: -300 and +300, both internal
+        long merchant = jdbc.queryForObject("select merchant_id from transaction where amount_minor = -30000",
+                Long.class);
+        jan.put("/api/merchants/" + merchant + "/category", Map.of("categoryId", 12));
+        jan.put("/api/transactions/" + transactionId(30_000) + "/internal", Map.of("internal", false));
+
+        // +300 from the same name is money in, not a refund of the (internal) 300 out.
+        assertThat(jdbc.queryForObject("select category_id from transaction where amount_minor = 30000", Long.class))
+                .isEqualTo(13L);
     }
 
     @Test

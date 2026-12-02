@@ -44,7 +44,7 @@ class SpendingController {
     }
 
     @GetMapping("/api/spending/transactions")
-    List<MonthTransactions.Row> transactions(@RequestParam String month,
+    MonthTransactions.Page transactions(@RequestParam String month,
                                              @RequestParam(required = false) Long category,
                                              @RequestParam(required = false) Long owner,
                                              @RequestParam(defaultValue = "false") boolean internal) {

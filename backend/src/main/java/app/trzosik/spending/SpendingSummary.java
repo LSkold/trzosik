@@ -107,7 +107,8 @@ class SpendingSummary {
                 select c.id, c.code, c.name_pl, c.kind, sum(t.amount_minor)
                   from transaction t
                   join account a on a.id = t.account_id and a.household_id = t.household_id
-                  join category c on c.id = t.category_id
+                  -- Rows not categorized yet (e.g. waiting for CategoryBackfill) still count, by direction.
+                  join category c on c.id = coalesce(t.category_id, case when t.amount_minor > 0 then ? else ? end)
                  where t.household_id = ? and not t.is_internal and t.currency = 'PLN'
                    and t.booking_date >= ? and t.booking_date < ?
                    and (cast(? as bigint) is null or a.owner_user_id = ?)
@@ -116,6 +117,7 @@ class SpendingSummary {
                     out.put(rs.getLong(1), new Totals(rs.getLong(1), rs.getString(2), rs.getString(3),
                             rs.getString(4), rs.getLong(5)));
                 },
+                CategoryCode.INCOME.id, CategoryCode.UNCATEGORIZED.id,
                 householdId, Date.valueOf(month.atDay(1)), Date.valueOf(month.plusMonths(1).atDay(1)),
                 ownerUserId, ownerUserId);
         return out;
@@ -126,7 +128,7 @@ class SpendingSummary {
         List<YearMonth> out = new ArrayList<>();
         jdbc.query("""
                 select distinct date_trunc('month', booking_date)::date as m from transaction
-                 where household_id = ? order by m desc""",
+                 where household_id = ? and not is_internal and currency = 'PLN' order by m desc""",
                 rs -> {
                     out.add(YearMonth.from(rs.getDate(1).toLocalDate()));
                 },

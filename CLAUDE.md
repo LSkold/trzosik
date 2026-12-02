@@ -172,7 +172,7 @@ Every transaction gets a merchant and a category by plain code, the same way eve
   3. **Unclear cases:** the app asks "Czy to przelew między Wami?", and one tap confirms.
   4. A confirmed case becomes a saved **rule** (e.g. title "na życie" between these two accounts = internal), applied automatically from then on.
 - **Milestone 3 has the basic version:** rule 1 (re-run after every import, so an account added later also marks older transfers to it) plus marking or unmarking a transaction by hand. Rules 2–4 come in milestone 4.
-- **Month summary facts:** a category's spending is a fact when it grew by at least 10% and at least 50 zł vs the previous month; the biggest such increase is shown. "Bez kategorii" is never a fact. Only PLN rows count.
+- **Month summary facts:** a category's spending is a fact when it grew by at least 10% and at least 50 zł vs the previous month; the biggest such increase is shown. "Bez kategorii" is never a fact. Only PLN rows count. A transfer between our own accounts is not a payment when deciding what counts as a refund.
 
 ---
 
@@ -200,7 +200,7 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `push_subscription` | id, user_id, endpoint, keys_enc |
 
 **Principles:**
-- Raw counterparty names and descriptions are kept encrypted **only while the transaction is "Bez kategorii"**; once a category is known (the household's choice, the dictionary or money in = Wpływy) they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3.
+- Raw counterparty names and descriptions are kept encrypted **only while the transaction is "Bez kategorii"**; once a category is known (the household's choice, the dictionary or money in = Wpływy) they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3. A transfer between our own accounts keeps no texts either (nothing needs them).
 - Merchants with `is_sensitive = true` (e.g. pharmacy, doctor) are shown only as their category, never by name, in notifications.
 - `monthly_total` and `finding` are derived and can always be rebuilt from transactions.
 
