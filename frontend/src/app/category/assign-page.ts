@@ -46,13 +46,7 @@ import { Category, CategoryService, UncategorizedMerchant } from './category.ser
       <p class="section">Wybierz kategorię</p>
       <div class="chips" role="group" aria-label="Kategorie">
         @for (c of choices(); track c.id) {
-          <button
-            type="button"
-            class="chip"
-            [class.income]="c.kind === 'INCOME'"
-            [disabled]="busy()"
-            (click)="choose(m, c)"
-          >
+          <button type="button" class="chip" [disabled]="busy()" (click)="choose(m, c)">
             {{ c.name }}
           </button>
         }
@@ -105,8 +99,10 @@ export class AssignPage implements OnInit {
   protected readonly current = computed(() => this.merchants()[this.index()] ?? null);
   protected readonly total = computed(() => this.waiting());
   protected readonly position = computed(() => this.done() + this.skipped().size + 1);
-  /** Spending categories first, then Wpływy; "Bez kategorii" can't be picked. */
-  protected readonly choices = computed(() => this.categories().filter((c) => c.kind !== 'NONE'));
+  /** Only spending categories: the list holds payments, and money in is Wpływy on its own. */
+  protected readonly choices = computed(() =>
+    this.categories().filter((c) => c.kind === 'SPENDING'),
+  );
 
   ngOnInit(): Promise<void> {
     return this.load();
@@ -119,7 +115,7 @@ export class AssignPage implements OnInit {
     try {
       const [categories, list] = await Promise.all([
         this.service.categories(),
-        this.service.uncategorized(),
+        this.service.uncategorized([...this.skipped()]),
       ]);
       this.categories.set(categories);
       this.waiting.set(list.total + this.done() + this.skipped().size);
@@ -142,9 +138,11 @@ export class AssignPage implements OnInit {
     this.index.update((i) => i + 1);
     if (this.current() || this.position() > this.total()) return;
     try {
-      this.show((await this.service.uncategorized()).merchants);
+      this.show((await this.service.uncategorized([...this.skipped()])).merchants);
     } catch (e) {
+      // Not "everything assigned": say what failed and offer a retry.
       this.error.set(errorMessage(e));
+      this.loadFailed.set(true);
     }
   }
 

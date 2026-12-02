@@ -51,7 +51,8 @@ class Merchants {
                 (rs, i) -> new Category(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)));
     }
 
-    UncategorizedList uncategorized(long householdId) {
+    UncategorizedList uncategorized(long householdId, List<Long> exclude) {
+        Long[] skipped = exclude.toArray(Long[]::new);
         Integer total = jdbc.queryForObject("""
                 select count(distinct merchant_id) from transaction
                  where household_id = ? and category_source = 'NONE' and merchant_id is not null and not is_internal""",
@@ -65,12 +66,13 @@ class Merchants {
                   from transaction t
                   join merchant m on m.id = t.merchant_id and m.household_id = t.household_id
                  where t.household_id = ? and t.category_source = 'NONE' and not t.is_internal
+                   and m.id <> all (?)
                  group by m.id
                  order by count(*) desc, abs(sum(t.amount_minor)) desc, m.id
                  limit ?""",
                 (rs, i) -> new Row(rs.getLong(1), rs.getBytes(2), rs.getBytes(3), rs.getInt(4), rs.getLong(5),
                         rs.getDate(6).toLocalDate(), rs.getBytes(7), rs.getBytes(8)),
-                householdId, LIST_LIMIT);
+                householdId, skipped, LIST_LIMIT);
         List<Uncategorized> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             String example = r.exampleEnc() == null ? null
@@ -83,33 +85,41 @@ class Merchants {
     }
 
     /**
-     * The household picks a category for a merchant. It applies to all its
-     * transactions at once (Wpływy: only to money in; a spending category on
-     * money in is a refund), and the raw texts of those transactions are
-     * deleted (they were kept only until the category was known). Returns how many changed.
+     * The household picks a spending category for a merchant. It applies to
+     * all its payments at once, past and future, and to money in from it that
+     * is a refund (no bigger than the biggest payment); other money in stays
+     * Wpływy. The raw texts of those transactions are deleted (they were kept
+     * only until the category was known). Zdrowie marks the merchant sensitive.
+     * Returns how many transactions changed.
      */
     @Transactional
     int choose(long householdId, long merchantId, long categoryId) {
         String kind = jdbc.query("select kind from category where id = ?", (rs, i) -> rs.getString(1), categoryId)
                 .stream().findFirst().orElseThrow(InvalidCategory::new);
-        if (!kind.equals("SPENDING") && !kind.equals("INCOME")) {
+        if (!kind.equals("SPENDING")) {
             throw new InvalidCategory();
         }
-        int merchants = jdbc.update("update merchant set category_id = ? where id = ? and household_id = ?",
-                categoryId, merchantId, householdId);
+        int merchants = jdbc.update("""
+                update merchant set category_id = ?, is_sensitive = is_sensitive or ?
+                 where id = ? and household_id = ?""",
+                categoryId, categoryId == CategoryCode.HEALTH.id, merchantId, householdId);
         if (merchants == 0) {
             throw new NotFound();
         }
-        // Wpływy only for money in. A spending choice leaves money in that was already chosen as Wpływy.
-        String direction = kind.equals("INCOME")
-                ? "amount_minor > 0"
-                : "not (amount_minor > 0 and category_source = 'USER' and category_id = " + CategoryCode.INCOME.id + ")";
-        int changed = jdbc.update("""
+        int payments = jdbc.update("""
                 update transaction
                    set category_id = ?, category_source = 'USER', counterparty_enc = null, description_enc = null
-                 where merchant_id = ? and household_id = ? and\s""" + direction, categoryId, merchantId, householdId);
-        log.info("Household {} chose category {} for merchant {}: {} transactions", householdId, categoryId,
-                merchantId, changed);
-        return changed;
+                 where merchant_id = ? and household_id = ? and amount_minor <= 0""",
+                categoryId, merchantId, householdId);
+        int refunds = jdbc.update("""
+                update transaction
+                   set category_id = ?, category_source = 'USER', counterparty_enc = null, description_enc = null
+                 where merchant_id = ? and household_id = ? and amount_minor > 0
+                   and amount_minor <= (select coalesce(max(-amount_minor), 0) from transaction
+                                         where merchant_id = ? and household_id = ? and amount_minor < 0)""",
+                categoryId, merchantId, householdId, merchantId, householdId);
+        log.info("Household {} chose category {} for merchant {}: {} payments, {} refunds", householdId, categoryId,
+                merchantId, payments, refunds);
+        return payments + refunds;
     }
 }

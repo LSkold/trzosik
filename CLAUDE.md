@@ -149,13 +149,13 @@ Bank fees (e.g. SMS notifications), deferred payments (PayU / PayPo), irregular 
 
 Every transaction gets a merchant and a category by plain code, the same way every time:
 
-1. **Normalize** the counterparty name (or the description when it is empty or a payment processor such as PayU): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names after the first word, at most four words (`category/MerchantName.java`). "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household. A row with nothing left after normalizing gets no merchant (no shared "Bez nazwy").
+1. **Normalize** the counterparty name (or the description when it is empty or a payment processor such as PayU): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names after the first word, at most four words (`category/MerchantName.java`). "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household. A row with nothing left after normalizing gets no merchant (no shared "Bez nazwy"); it stays "Bez kategorii" and its texts are not kept, since nothing could use them.
 2. **Priority**, first match wins:
-   1. the household's own choice: once someone picks a category for a merchant, it applies to all its transactions, past and future (Wpływy only to money in: a payment is never income);
+   1. the household's own choice: once someone picks a spending category for a merchant, it applies to all its payments, past and future (Zdrowie also marks it sensitive);
    2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests (`category/Dictionary.java`). The longest matching pattern wins, then the one starting earlier in the name; a pattern under 6 letters must start the name. A chain match renames the merchant (all Żabka shops are one merchant); health places are marked sensitive;
-   3. direction: money in with no match → Wpływy;
-   4. otherwise "Bez kategorii", shown on the screen for one-tap assignment.
-3. A refund (money in at a merchant with a spending category) lowers that category's spending; it is not income.
+   3. direction: money in → Wpływy, unless it is a refund (below);
+   4. otherwise "Bez kategorii", shown on the screen for one-tap assignment (payments only; Wpływy can't be picked there).
+3. A **refund** is money in from a merchant with a category from 1 or 2 that is no bigger than the biggest payment to that merchant. It lowers that category's spending and is not income. Bigger money in (e.g. a salary from a company that is also in the dictionary) is Wpływy. Decided 2026-12-02 after review.
 
 **Test fixtures:** synthetic only, hand-written to mimic the real format. **Never commit real statements**; see §8.
 

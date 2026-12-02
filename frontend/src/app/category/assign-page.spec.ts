@@ -64,7 +64,7 @@ describe('AssignPage', () => {
     expect(el.textContent).toContain('SKLEP TESTOWY TESTOWO');
     const labels = buttons(el).map((b) => b.textContent?.trim());
     expect(labels).toContain('Spożywcze');
-    expect(labels).toContain('Wpływy');
+    expect(labels).not.toContain('Wpływy');
     expect(labels).not.toContain('Bez kategorii');
 
     buttons(el)
@@ -124,6 +124,41 @@ describe('AssignPage', () => {
 
     expect(el.textContent).toContain('2 z 3');
     expect(el.textContent).toContain('Jan Testowy');
+  });
+
+  it('asks the next page without the skipped merchants', async () => {
+    const { http, fixture, el } = await open({ total: 3, merchants: [MERCHANTS[0]] });
+
+    buttons(el)
+      .find((b) => b.textContent?.includes('Pomiń'))!
+      .click();
+    await settle();
+    http
+      .expectOne('/api/merchants/uncategorized?exclude=7')
+      .flush({ total: 3, merchants: MERCHANTS.slice(1) });
+    await settle();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('2 z 3');
+    expect(el.textContent).toContain('Jan Testowy');
+  });
+
+  it('shows an error, not the end card, when the next page fails', async () => {
+    const { http, fixture, el } = await open({ total: 3, merchants: [MERCHANTS[0]] });
+
+    buttons(el)
+      .find((b) => b.textContent?.includes('Spożywcze'))!
+      .click();
+    http.expectOne('/api/merchants/7/category').flush({ updated: 3 });
+    await settle();
+    http
+      .expectOne('/api/merchants/uncategorized')
+      .flush({}, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Spróbuj ponownie');
+    expect(el.textContent).not.toContain('Wszystko przypisane');
   });
 
   it('shows a load error with a retry, not an empty list', async () => {

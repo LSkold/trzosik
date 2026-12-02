@@ -85,10 +85,15 @@ public class Transactions {
 
     /** How many of these dedup keys are already stored for the household. */
     public int countExisting(long householdId, List<byte[]> dedupKeys) {
-        if (dedupKeys.isEmpty()) {
-            return 0;
-        }
+        return existing(householdId, dedupKeys).size();
+    }
+
+    /** The dedup keys (hex) of these that are already stored for the household. */
+    public Set<String> existing(long householdId, List<byte[]> dedupKeys) {
         Set<String> found = new HashSet<>();
+        if (dedupKeys.isEmpty()) {
+            return found;
+        }
         HexFormat hex = HexFormat.of();
         for (int from = 0; from < dedupKeys.size(); from += 1000) {
             List<byte[]> chunk = new ArrayList<>(dedupKeys.subList(from, Math.min(dedupKeys.size(), from + 1000)));
@@ -102,6 +107,6 @@ public class Transactions {
                 found.add(hex.formatHex(rs.getBytes(1)));
             });
         }
-        return found.size();
+        return found;
     }
 }

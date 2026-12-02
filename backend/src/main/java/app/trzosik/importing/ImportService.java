@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -153,9 +154,10 @@ class ImportService {
         int added = transactions.insertNew(householdId, batchId, rows);
         jdbc.update("update import_batch set added_count = ? where id = ? and household_id = ?",
                 added, batchId, householdId);
+        int total = statement.rows().size();
         log.info("Import batch {} for household {}: {} rows, {} added, {} new accounts",
-                batchId, householdId, rows.size(), added, created);
-        return new Result(batchId, added, rows.size() - added);
+                batchId, householdId, total, added, created);
+        return new Result(batchId, added, total - added);
     }
 
     List<Batch> batches(long householdId) {
@@ -178,38 +180,53 @@ class ImportService {
      */
     private List<NewTransaction> prepare(long householdId, long accountId, List<StatementRow> rows, boolean store) {
         String hk = Accounts.hmacKey(householdId);
-        List<Categorizer.Assignment> categories = store
-                ? categorizer.assign(householdId, rows.stream()
-                        .map(r -> new Categorizer.Input(r.counterparty(), r.description(), r.amountMinor())).toList())
-                : null;
         Map<String, Integer> ordinals = new HashMap<>();
-        List<NewTransaction> out = new ArrayList<>(rows.size());
-        for (int i = 0; i < rows.size(); i++) {
-            StatementRow r = rows.get(i);
+        List<byte[]> rawKeys = new ArrayList<>(rows.size());
+        List<byte[]> dedupKeys = new ArrayList<>(rows.size());
+        for (StatementRow r : rows) {
             byte[] rawKey = keys.hmac(hk, "raw:" + norm(r.counterparty()) + "\u001f" + norm(r.description()));
             String base = accountId + "|" + r.date() + "|" + r.amountMinor() + "|" + HEX.formatHex(rawKey);
             int ordinal = ordinals.merge(base, 1, Integer::sum);
-            byte[] dedupKey = keys.hmac(hk, "dedup:" + base + "|" + ordinal);
-            byte[] counterpartyEnc = null;
-            byte[] descriptionEnc = null;
-            Long merchantId = null;
-            Long categoryId = null;
-            String source = null;
-            if (store) {
-                Categorizer.Assignment a = categories.get(i);
-                merchantId = a.merchantId();
-                categoryId = a.categoryId();
-                source = a.source().name();
-                if (a.keepTexts()) {
-                    counterpartyEnc = encrypt(householdId, r.counterparty(),
-                            Transactions.textContext(dedupKey, "counterparty"));
-                    descriptionEnc = encrypt(householdId, r.description(),
-                            Transactions.textContext(dedupKey, "description"));
+            rawKeys.add(rawKey);
+            dedupKeys.add(keys.hmac(hk, "dedup:" + base + "|" + ordinal));
+        }
+        // Only rows not stored yet are categorized, so a re-import creates no merchants for skipped duplicates.
+        List<Integer> fresh = new ArrayList<>();
+        List<Categorizer.Assignment> categories = new ArrayList<>();
+        if (store) {
+            Set<String> stored = transactions.existing(householdId, dedupKeys);
+            for (int i = 0; i < rows.size(); i++) {
+                if (!stored.contains(HEX.formatHex(dedupKeys.get(i)))) {
+                    fresh.add(i);
                 }
             }
+            categories = categorizer.assign(householdId, fresh.stream()
+                    .map(i -> new Categorizer.Input(rows.get(i).counterparty(), rows.get(i).description(),
+                            rows.get(i).amountMinor()))
+                    .toList());
+        }
+        List<NewTransaction> out = new ArrayList<>(rows.size());
+        for (int f = 0; f < fresh.size(); f++) {
+            int i = fresh.get(f);
+            StatementRow r = rows.get(i);
+            byte[] dedupKey = dedupKeys.get(i);
+            Categorizer.Assignment a = categories.get(f);
+            byte[] counterpartyEnc = null;
+            byte[] descriptionEnc = null;
+            if (a.keepTexts()) {
+                counterpartyEnc = encrypt(householdId, r.counterparty(), Transactions.textContext(dedupKey, "counterparty"));
+                descriptionEnc = encrypt(householdId, r.description(), Transactions.textContext(dedupKey, "description"));
+            }
             out.add(new NewTransaction(accountId, r.date(), r.amountMinor(), r.currency(),
-                    counterpartyKey(householdId, r), rawKey, counterpartyEnc, descriptionEnc, dedupKey,
-                    merchantId, categoryId, source));
+                    counterpartyKey(householdId, r), rawKeys.get(i), counterpartyEnc, descriptionEnc, dedupKey,
+                    a.merchantId(), a.categoryId(), a.source().name()));
+        }
+        if (!store) {
+            for (int i = 0; i < rows.size(); i++) {
+                StatementRow r = rows.get(i);
+                out.add(new NewTransaction(accountId, r.date(), r.amountMinor(), r.currency(), null, rawKeys.get(i),
+                        null, null, dedupKeys.get(i), null, null, null));
+            }
         }
         return out;
     }

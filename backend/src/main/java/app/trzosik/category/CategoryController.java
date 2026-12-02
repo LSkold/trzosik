@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -32,10 +33,13 @@ class CategoryController {
         return merchants.categories();
     }
 
-    /** Merchants whose transactions have no category yet ("Przypisz"). */
+    private static final int MAX_EXCLUDE = 2000;
+
+    /** Merchants whose transactions have no category yet ("Przypisz"); {@code exclude}: skipped in this visit. */
     @GetMapping("/api/merchants/uncategorized")
-    Merchants.UncategorizedList uncategorized() {
-        return merchants.uncategorized(household.id());
+    Merchants.UncategorizedList uncategorized(@RequestParam(required = false) List<Long> exclude) {
+        List<Long> skipped = exclude == null ? List.of() : exclude.stream().limit(MAX_EXCLUDE).toList();
+        return merchants.uncategorized(household.id(), skipped);
     }
 
     @PutMapping("/api/merchants/{id}/category")

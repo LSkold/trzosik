@@ -152,19 +152,52 @@ class CategorizationTest extends IntegrationTest {
     }
 
     @Test
-    void wplywyChosenForAPersonNeverTurnsAPaymentIntoIncome() throws Exception {
+    void aChoiceCoversRefundsButNotBiggerMoneyIn() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         importFile(jan, "two-accounts.csv");
-        long person = merchantOf(-30000); // JAN TESTOWY: +300 in, −300 out
-
-        jan.put("/api/merchants/" + person + "/category", Map.of("categoryId", CategoryCode.INCOME.id));
-        assertThat(categoriesByAmount()).containsEntry(30000L, "INCOME/USER")
-                .containsEntry(-30000L, "UNCATEGORIZED/NONE");
-        assertThat(uncategorized(jan)).as("the payment still waits for a category").hasSize(2);
+        long person = merchantOf(-30000); // JAN TESTOWY: −300 out, +300 in
 
         jan.put("/api/merchants/" + person + "/category", Map.of("categoryId", CategoryCode.OTHER.id));
-        assertThat(categoriesByAmount()).containsEntry(30000L, "INCOME/USER")
-                .containsEntry(-30000L, "OTHER/USER");
+        assertThat(categoriesByAmount()).containsEntry(-30000L, "OTHER/USER")
+                .as("+300 back from someone paid 300 is a refund").containsEntry(30000L, "OTHER/USER");
+        assertThat(categoriesByAmount()).as("salary stays income").containsEntry(500000L, "INCOME/DIRECTION");
+    }
+
+    @Test
+    void choosingZdrowieMarksTheMerchantSensitive() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long shop = merchantOf(-4520);
+
+        jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.HEALTH.id));
+        assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, shop)).isTrue();
+    }
+
+    @Test
+    void skippedMerchantsCanBeLeftOutOfTheList() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long shop = merchantOf(-4520);
+
+        Response r = jan.get("/api/merchants/uncategorized?exclude=" + shop);
+        assertThat(r.body().get("total").asInt()).isEqualTo(2);
+        assertThat(r.body().get("merchants")).hasSize(1);
+        assertThat(r.body().get("merchants").get(0).get("name").asText()).isEqualTo("Jan Testowy");
+    }
+
+    @Test
+    void reImportingAnOverlapCreatesNoEmptyMerchants() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        jdbc.update("delete from merchant where id not in (select merchant_id from transaction where merchant_id is not null)");
+        // Rename stored merchants so the overlapping rows would map to new ones if they were categorized again.
+        jdbc.update("update merchant set name_key = sha256(name_key)");
+
+        importFile(jan, "overlap.csv");
+
+        assertThat(jdbc.queryForObject("""
+                select count(*) from merchant m
+                 where not exists (select 1 from transaction t where t.merchant_id = m.id)""", Integer.class)).isZero();
     }
 
     @Test
@@ -180,10 +213,12 @@ class CategorizationTest extends IntegrationTest {
                 Boolean.class)).isTrue();
         assertThat(categoriesByAmount()).containsEntry(-4520L, "UNCATEGORIZED/NONE");
         assertThat(uncategorized(jan)).as("nothing to tap for a nameless row").hasSize(1);
+        assertThat(jdbc.queryForObject("select description_enc is null from transaction where amount_minor = -4520",
+                Boolean.class)).as("its texts can never be used, so they are not kept").isTrue();
     }
 
     @Test
-    void onlySpendingOrIncomeCategoriesCanBeChosen() throws Exception {
+    void onlySpendingCategoriesCanBeChosen() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         importFile(jan, "two-accounts.csv");
         String url = "/api/merchants/" + merchantOf(-4520) + "/category";
@@ -191,7 +226,8 @@ class CategorizationTest extends IntegrationTest {
         assertThat(jan.put(url, Map.of("categoryId", CategoryCode.UNCATEGORIZED.id)).error()).isEqualTo("INVALID_CATEGORY");
         assertThat(jan.put(url, Map.of("categoryId", 999)).error()).isEqualTo("INVALID_CATEGORY");
         assertThat(jan.put(url, Map.of()).error()).isEqualTo("INVALID_CATEGORY");
-        assertThat(jan.put(url, Map.of("categoryId", CategoryCode.INCOME.id)).status()).isEqualTo(200);
+        assertThat(jan.put(url, Map.of("categoryId", CategoryCode.INCOME.id)).error()).isEqualTo("INVALID_CATEGORY");
+        assertThat(jan.put(url, Map.of("categoryId", CategoryCode.OTHER.id)).status()).isEqualTo(200);
     }
 
     @Test

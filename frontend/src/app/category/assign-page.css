@@ -56,10 +56,6 @@
   font-weight: 700;
 }
 
-.chip.income {
-  background: var(--surface);
-}
-
 .chip:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;

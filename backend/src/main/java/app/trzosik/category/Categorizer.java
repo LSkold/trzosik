@@ -16,10 +16,10 @@ import org.springframework.stereotype.Service;
  * Gives each transaction a merchant and a category by plain rules, the same
  * way every time (CLAUDE.md §5, "Categorization"). First match wins:
  * <ol>
- *   <li>the household's own choice for the merchant ({@code USER}); a choice of Wpływy only
- *       applies to money in, so a payment to that merchant is never income;</li>
+ *   <li>the household's own choice for the merchant ({@code USER}, a spending category);</li>
  *   <li>the built-in {@link Dictionary} ({@code DICTIONARY});</li>
- *   <li>money in with no match → Wpływy ({@code DIRECTION});</li>
+ *   <li>money in → Wpływy ({@code DIRECTION}), unless it is a refund: no bigger than the
+ *       biggest payment to a merchant with a category from 1 or 2;</li>
  *   <li>otherwise "Bez kategorii" ({@code NONE}), to be assigned on the screen.</li>
  * </ol>
  * A row with no usable name gets no merchant (one shared "Bez nazwy" merchant
@@ -46,12 +46,13 @@ public class Categorizer {
      * show them; then they are deleted (§7, decided 2026-12-01).
      */
     public record Assignment(Long merchantId, long categoryId, Source source) {
+        /** Only "Bez kategorii" with a merchant: a nameless row can't be assigned, so its texts would never go. */
         public boolean keepTexts() {
-            return source == Source.NONE;
+            return source == Source.NONE && merchantId != null;
         }
     }
 
-    private record Merchant(Long id, Long categoryId) {}
+    record Merchant(Long id, Long categoryId) {}
 
     private static final Merchant NO_MERCHANT = new Merchant(null, null);
 
@@ -68,7 +69,10 @@ public class Categorizer {
     /** Merchants and categories for these rows, in the same order. Creates merchants it has not seen. */
     public List<Assignment> assign(long householdId, List<Input> rows) {
         Map<String, Merchant> merchants = new HashMap<>();
-        List<Assignment> out = new ArrayList<>(rows.size());
+        List<Merchant> rowMerchants = new ArrayList<>(rows.size());
+        List<Optional<CategoryCode>> rowDictionary = new ArrayList<>(rows.size());
+        // The biggest payment to each merchant, stored or in these rows: it decides what a refund can be.
+        Map<Long, Long> biggestPayment = new HashMap<>();
         for (Input row : rows) {
             MerchantName name = MerchantName.of(row.counterparty(), row.description());
             Optional<Dictionary.Match> match = Dictionary.match(name);
@@ -79,23 +83,53 @@ public class Categorizer {
             MerchantName finalName = name;
             Merchant merchant = name.equals(MerchantName.UNKNOWN) ? NO_MERCHANT
                     : merchants.computeIfAbsent(name.key(), k -> findOrCreate(householdId, finalName, sensitive));
-            out.add(decide(merchant, match.map(m -> m.entry().category()), row.amountMinor()));
+            rowMerchants.add(merchant);
+            rowDictionary.add(match.map(m -> m.entry().category()));
+            if (merchant.id() != null) {
+                biggestPayment.computeIfAbsent(merchant.id(), id -> storedBiggestPayment(householdId, id));
+                if (row.amountMinor() < 0) {
+                    biggestPayment.merge(merchant.id(), -row.amountMinor(), Math::max);
+                }
+            }
+        }
+        List<Assignment> out = new ArrayList<>(rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            Merchant m = rowMerchants.get(i);
+            long biggest = m.id() == null ? 0 : biggestPayment.get(m.id());
+            out.add(decide(m, rowDictionary.get(i), rows.get(i).amountMinor(), biggest));
         }
         return out;
     }
 
-    private static Assignment decide(Merchant merchant, Optional<CategoryCode> dictionary, long amountMinor) {
-        Long chosen = merchant.categoryId();
-        if (chosen != null && (chosen != CategoryCode.INCOME.id || amountMinor > 0)) {
-            return new Assignment(merchant.id(), chosen, Source.USER);
-        }
-        if (dictionary.isPresent()) {
-            return new Assignment(merchant.id(), dictionary.get().id, Source.DICTIONARY);
+    /**
+     * Money out: the household's choice, else the dictionary, else Bez kategorii.
+     * Money in: a refund (the merchant's category) only when it is no bigger
+     * than the biggest payment to that merchant, so a salary from a company in
+     * the dictionary is still income; otherwise Wpływy.
+     */
+    static Assignment decide(Merchant merchant, Optional<CategoryCode> dictionary, long amountMinor,
+                             long biggestPayment) {
+        Long category = merchant.categoryId();
+        Source source = Source.USER;
+        if (category == null && dictionary.isPresent()) {
+            category = dictionary.get().id;
+            source = Source.DICTIONARY;
         }
         if (amountMinor > 0) {
-            return new Assignment(merchant.id(), CategoryCode.INCOME.id, Source.DIRECTION);
+            return category != null && amountMinor <= biggestPayment
+                    ? new Assignment(merchant.id(), category, source)
+                    : new Assignment(merchant.id(), CategoryCode.INCOME.id, Source.DIRECTION);
         }
-        return new Assignment(merchant.id(), CategoryCode.UNCATEGORIZED.id, Source.NONE);
+        return category != null
+                ? new Assignment(merchant.id(), category, source)
+                : new Assignment(merchant.id(), CategoryCode.UNCATEGORIZED.id, Source.NONE);
+    }
+
+    private long storedBiggestPayment(long householdId, long merchantId) {
+        Long max = jdbc.queryForObject("""
+                select max(-amount_minor) from transaction
+                 where household_id = ? and merchant_id = ? and amount_minor < 0""", Long.class, householdId, merchantId);
+        return max == null ? 0 : max;
     }
 
     private Merchant findOrCreate(long householdId, MerchantName name, boolean sensitive) {

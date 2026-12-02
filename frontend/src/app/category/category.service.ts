@@ -34,8 +34,10 @@ export class CategoryService {
     return firstValueFrom(this.http.get<Category[]>('/api/categories'));
   }
 
-  uncategorized(): Promise<UncategorizedList> {
-    return firstValueFrom(this.http.get<UncategorizedList>('/api/merchants/uncategorized'));
+  /** `exclude`: merchants skipped in this visit, so the next page brings new ones. */
+  uncategorized(exclude: readonly number[] = []): Promise<UncategorizedList> {
+    const query = exclude.length ? `?exclude=${exclude.join(',')}` : '';
+    return firstValueFrom(this.http.get<UncategorizedList>(`/api/merchants/uncategorized${query}`));
   }
 
   choose(merchantId: number, categoryId: number): Promise<{ updated: number }> {
