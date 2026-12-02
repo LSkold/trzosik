@@ -61,7 +61,7 @@ public record MerchantName(String key, String display) {
     /** The merchant of a transaction: its counterparty, else (or behind a payment processor) its description. */
     public static MerchantName of(String counterparty, String description) {
         MerchantName fromCounterparty = normalize(counterparty);
-        if (fromCounterparty != null && !INTERMEDIARIES.contains(fromCounterparty.key())) {
+        if (fromCounterparty != null && !isIntermediary(fromCounterparty.key())) {
             return fromCounterparty;
         }
         MerchantName fromDescription = normalize(description);
@@ -69,6 +69,16 @@ public record MerchantName(String key, String display) {
             return fromDescription;
         }
         return fromCounterparty != null ? fromCounterparty : UNKNOWN;
+    }
+
+    /** A payment processor's name starts the key ("PAYU UL GRUNWALDZKA", "PAYPAL EUROPE"). */
+    private static boolean isIntermediary(String key) {
+        for (String i : INTERMEDIARIES) {
+            if (key.equals(i) || key.startsWith(i + " ")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The normalized name of one text, or null when nothing is left. */

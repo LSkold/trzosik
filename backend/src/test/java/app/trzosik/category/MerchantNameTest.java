@@ -40,6 +40,9 @@ class MerchantNameTest {
     void looksBehindPaymentProcessors() {
         assertThat(key("PAYU S.A.", "ALLEGRO.PL ZAMOWIENIE 123")).isEqualTo("ALLEGRO ZAMOWIENIE");
         assertThat(key("PRZELEWY24", "SKLEP TESTOWY")).isEqualTo("SKLEP TESTOWY");
+        assertThat(key("PAYU S.A. UL. GRUNWALDZKA 182 60-166 POZNAN", "SKLEP TESTOWY")).isEqualTo("SKLEP TESTOWY");
+        assertThat(key("PayPal Europe S.a.r.l. et Cie S.C.A", "SKLEP TESTOWY")).isEqualTo("SKLEP TESTOWY");
+        assertThat(key("PAYU S.A.", "")).as("nothing behind it: the processor itself").isEqualTo("PAYU");
     }
 
     @Test

@@ -25,7 +25,8 @@ import java.util.Optional;
  * <ul>
  *   <li>the pattern's words must appear one after another in the name;</li>
  *   <li>a pattern under 6 letters (e.g. "BP", "KFC", "HOUSE") must start the name;</li>
- *   <li>the longest matching pattern wins ("UBER EATS" beats "UBER"); on a tie, the earlier entry.</li>
+ *   <li>the longest matching pattern wins ("UBER EATS" beats "UBER"); on a tie, the one that starts
+ *       earlier in the name ("GOOGLE GEMINI" is Google, not the Gemini pharmacy), then the earlier entry.</li>
  * </ul>
  * A match also renames the merchant to the entry's name, so "ZABKA POLSKA" and
  * "ZABKA" are one merchant, except for kinds of places ("Restauracja Pod Lipą").
@@ -218,11 +219,17 @@ final class Dictionary {
         List<String> words = List.of(name.key().split(" "));
         Entry best = null;
         int bestLength = 0;
+        int bestStart = Integer.MAX_VALUE;
         for (Entry e : ENTRIES) {
             for (List<String> pattern : e.patterns()) {
-                if (pattern.size() > bestLength && matches(words, pattern)) {
+                int start = start(words, pattern);
+                if (start < 0) {
+                    continue;
+                }
+                if (pattern.size() > bestLength || (pattern.size() == bestLength && start < bestStart)) {
                     best = e;
                     bestLength = pattern.size();
+                    bestStart = start;
                 }
             }
         }
@@ -236,14 +243,15 @@ final class Dictionary {
         return Optional.of(new Match(best, new MerchantName(canonical.key(), best.name())));
     }
 
-    private static boolean matches(List<String> words, List<String> pattern) {
+    /** Where the pattern starts in the name, or -1. */
+    private static int start(List<String> words, List<String> pattern) {
         boolean shortPattern = String.join("", pattern).length() < 6;
         int last = shortPattern ? 0 : words.size() - pattern.size();
         for (int i = 0; i <= last && i + pattern.size() <= words.size(); i++) {
             if (words.subList(i, i + pattern.size()).equals(pattern)) {
-                return true;
+                return i;
             }
         }
-        return false;
+        return -1;
     }
 }

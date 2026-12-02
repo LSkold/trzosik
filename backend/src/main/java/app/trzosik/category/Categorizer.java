@@ -16,12 +16,15 @@ import org.springframework.stereotype.Service;
  * Gives each transaction a merchant and a category by plain rules, the same
  * way every time (CLAUDE.md §5, "Categorization"). First match wins:
  * <ol>
- *   <li>the household's own choice for the merchant ({@code USER});</li>
+ *   <li>the household's own choice for the merchant ({@code USER}); a choice of Wpływy only
+ *       applies to money in, so a payment to that merchant is never income;</li>
  *   <li>the built-in {@link Dictionary} ({@code DICTIONARY});</li>
  *   <li>money in with no match → Wpływy ({@code DIRECTION});</li>
  *   <li>otherwise "Bez kategorii" ({@code NONE}), to be assigned on the screen.</li>
  * </ol>
- * Works on plain text in memory only; nothing here is logged.
+ * A row with no usable name gets no merchant (one shared "Bez nazwy" merchant
+ * would let one choice categorize unrelated rows). Works on plain text in
+ * memory only; nothing here is logged.
  */
 @Service
 public class Categorizer {
@@ -37,17 +40,20 @@ public class Categorizer {
     }
 
     /**
-     * The result. {@code keepTexts}: the encrypted counterparty and description
-     * are kept only while nobody has chosen a category (USER or DICTIONARY
-     * decides it), so the screen can show them; then they are deleted (§7, decided 2026-12-01).
+     * The result; {@code merchantId} is null for a row with no usable name.
+     * {@code keepTexts}: the encrypted counterparty and description are kept
+     * only while the category is unknown ("Bez kategorii"), so the screen can
+     * show them; then they are deleted (§7, decided 2026-12-01).
      */
-    public record Assignment(long merchantId, long categoryId, Source source) {
+    public record Assignment(Long merchantId, long categoryId, Source source) {
         public boolean keepTexts() {
-            return source == Source.DIRECTION || source == Source.NONE;
+            return source == Source.NONE;
         }
     }
 
-    private record Merchant(long id, Long categoryId) {}
+    private record Merchant(Long id, Long categoryId) {}
+
+    private static final Merchant NO_MERCHANT = new Merchant(null, null);
 
     private static final HexFormat HEX = HexFormat.of();
 
@@ -71,16 +77,17 @@ public class Categorizer {
             }
             boolean sensitive = match.map(m -> m.entry().sensitive()).orElse(false);
             MerchantName finalName = name;
-            Merchant merchant = merchants.computeIfAbsent(name.key(),
-                    k -> findOrCreate(householdId, finalName, sensitive));
+            Merchant merchant = name.equals(MerchantName.UNKNOWN) ? NO_MERCHANT
+                    : merchants.computeIfAbsent(name.key(), k -> findOrCreate(householdId, finalName, sensitive));
             out.add(decide(merchant, match.map(m -> m.entry().category()), row.amountMinor()));
         }
         return out;
     }
 
     private static Assignment decide(Merchant merchant, Optional<CategoryCode> dictionary, long amountMinor) {
-        if (merchant.categoryId() != null) {
-            return new Assignment(merchant.id(), merchant.categoryId(), Source.USER);
+        Long chosen = merchant.categoryId();
+        if (chosen != null && (chosen != CategoryCode.INCOME.id || amountMinor > 0)) {
+            return new Assignment(merchant.id(), chosen, Source.USER);
         }
         if (dictionary.isPresent()) {
             return new Assignment(merchant.id(), dictionary.get().id, Source.DICTIONARY);

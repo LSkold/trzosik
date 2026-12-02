@@ -39,6 +39,12 @@ class DictionaryTest {
     }
 
     @Test
+    void onATieTheEarlierWordWins() {
+        assertThat(category("GOOGLE GEMINI")).isEqualTo(CategoryCode.SUBSCRIPTIONS);
+        assertThat(category("APTEKA GEMINI TESTOWO")).isEqualTo(CategoryCode.HEALTH);
+    }
+
+    @Test
     void shortPatternsOnlyMatchAtTheStart() {
         assertThat(category("BP STACJA TESTOWA")).isEqualTo(CategoryCode.TRANSPORT);
         assertThat(category("FIRMA BP TESTOWA")).isNull();

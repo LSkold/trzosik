@@ -29,6 +29,9 @@ class Merchants {
     /** A merchant waiting for a category: how many transactions, their total and the latest description. */
     record Uncategorized(long id, String name, int count, long totalMinor, LocalDate lastDate, String example) {}
 
+    /** One page of the list; {@code total} counts all such merchants, so the screen knows when more remain. */
+    record UncategorizedList(int total, List<Uncategorized> merchants) {}
+
     static final class NotFound extends RuntimeException {}
 
     static final class InvalidCategory extends RuntimeException {}
@@ -48,7 +51,11 @@ class Merchants {
                 (rs, i) -> new Category(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4)));
     }
 
-    List<Uncategorized> uncategorized(long householdId) {
+    UncategorizedList uncategorized(long householdId) {
+        Integer total = jdbc.queryForObject("""
+                select count(distinct merchant_id) from transaction
+                 where household_id = ? and category_source = 'NONE' and merchant_id is not null and not is_internal""",
+                Integer.class, householdId);
         record Row(long id, byte[] nameKey, byte[] nameEnc, int count, long total, LocalDate last,
                    byte[] exampleEnc, byte[] exampleDedup) {}
         List<Row> rows = jdbc.query("""
@@ -72,13 +79,14 @@ class Merchants {
             out.add(new Uncategorized(r.id(), categorizer.name(householdId, r.nameKey(), r.nameEnc()), r.count(),
                     r.total(), r.last(), example));
         }
-        return out;
+        return new UncategorizedList(total == null ? 0 : total, out);
     }
 
     /**
      * The household picks a category for a merchant. It applies to all its
-     * transactions at once, and the raw texts of those transactions are deleted
-     * (they were kept only until the category was known). Returns how many changed.
+     * transactions at once (Wpływy: only to money in; a spending category on
+     * money in is a refund), and the raw texts of those transactions are
+     * deleted (they were kept only until the category was known). Returns how many changed.
      */
     @Transactional
     int choose(long householdId, long merchantId, long categoryId) {
@@ -92,10 +100,14 @@ class Merchants {
         if (merchants == 0) {
             throw new NotFound();
         }
+        // Wpływy only for money in. A spending choice leaves money in that was already chosen as Wpływy.
+        String direction = kind.equals("INCOME")
+                ? "amount_minor > 0"
+                : "not (amount_minor > 0 and category_source = 'USER' and category_id = " + CategoryCode.INCOME.id + ")";
         int changed = jdbc.update("""
                 update transaction
                    set category_id = ?, category_source = 'USER', counterparty_enc = null, description_enc = null
-                 where merchant_id = ? and household_id = ?""", categoryId, merchantId, householdId);
+                 where merchant_id = ? and household_id = ? and\s""" + direction, categoryId, merchantId, householdId);
         log.info("Household {} chose category {} for merchant {}: {} transactions", householdId, categoryId,
                 merchantId, changed);
         return changed;

@@ -16,7 +16,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Categorizes transactions stored before categories existed (imported in
- * milestone 2). Runs at startup and does nothing once every row has a merchant.
+ * milestone 2). Runs at startup and does nothing once every row has a category.
+ * A failure is logged (ids only) and never stops the app from starting.
  */
 @Component
 class CategoryBackfill implements ApplicationRunner {
@@ -38,10 +39,16 @@ class CategoryBackfill implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         List<Long> households = jdbc.queryForList(
-                "select distinct household_id from transaction where merchant_id is null order by 1", Long.class);
+                "select distinct household_id from transaction where category_source is null order by 1", Long.class);
         for (long householdId : households) {
-            int n = tx.execute(s -> backfill(householdId));
-            log.info("Categorized {} older transactions for household {}", n, householdId);
+            try {
+                int n = tx.execute(s -> backfill(householdId));
+                log.info("Categorized {} older transactions for household {}", n, householdId);
+            } catch (RuntimeException e) {
+                // No message or cause: they could carry row values (CLAUDE.md §8).
+                log.error("Categorizing older transactions for household {} failed ({})", householdId,
+                        e.getClass().getSimpleName());
+            }
         }
     }
 
@@ -49,7 +56,7 @@ class CategoryBackfill implements ApplicationRunner {
         record Row(long id, long amount, byte[] dedup, byte[] counterpartyEnc, byte[] descriptionEnc) {}
         List<Row> rows = jdbc.query("""
                 select id, amount_minor, dedup_key, counterparty_enc, description_enc
-                  from transaction where household_id = ? and merchant_id is null order by id""",
+                  from transaction where household_id = ? and category_source is null order by id""",
                 (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getBytes(3), rs.getBytes(4), rs.getBytes(5)),
                 householdId);
         List<Categorizer.Input> inputs = new ArrayList<>(rows.size());

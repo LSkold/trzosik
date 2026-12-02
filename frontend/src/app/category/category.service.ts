@@ -19,6 +19,12 @@ export interface UncategorizedMerchant {
   example: string | null;
 }
 
+/** One page of merchants without a category; `total` counts all of them. */
+export interface UncategorizedList {
+  total: number;
+  merchants: UncategorizedMerchant[];
+}
+
 /** Categories and the household's choice per merchant (CLAUDE.md §5, "Categorization"). */
 @Injectable({ providedIn: 'root' })
 export class CategoryService {
@@ -28,8 +34,8 @@ export class CategoryService {
     return firstValueFrom(this.http.get<Category[]>('/api/categories'));
   }
 
-  uncategorized(): Promise<UncategorizedMerchant[]> {
-    return firstValueFrom(this.http.get<UncategorizedMerchant[]>('/api/merchants/uncategorized'));
+  uncategorized(): Promise<UncategorizedList> {
+    return firstValueFrom(this.http.get<UncategorizedList>('/api/merchants/uncategorized'));
   }
 
   choose(merchantId: number, categoryId: number): Promise<{ updated: number }> {

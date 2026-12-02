@@ -149,10 +149,10 @@ Bank fees (e.g. SMS notifications), deferred payments (PayU / PayPo), irregular 
 
 Every transaction gets a merchant and a category by plain code, the same way every time:
 
-1. **Normalize** the counterparty name (or the description when it is empty or a payment processor such as PayU): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names after the first word, at most four words (`category/MerchantName.java`). "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household.
+1. **Normalize** the counterparty name (or the description when it is empty or a payment processor such as PayU): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names after the first word, at most four words (`category/MerchantName.java`). "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household. A row with nothing left after normalizing gets no merchant (no shared "Bez nazwy").
 2. **Priority**, first match wins:
-   1. the household's own choice: once someone picks a category for a merchant, it applies to all its transactions, past and future;
-   2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests (`category/Dictionary.java`). The longest matching pattern wins; a pattern under 6 letters must start the name. A chain match renames the merchant (all Żabka shops are one merchant); health places are marked sensitive;
+   1. the household's own choice: once someone picks a category for a merchant, it applies to all its transactions, past and future (Wpływy only to money in: a payment is never income);
+   2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests (`category/Dictionary.java`). The longest matching pattern wins, then the one starting earlier in the name; a pattern under 6 letters must start the name. A chain match renames the merchant (all Żabka shops are one merchant); health places are marked sensitive;
    3. direction: money in with no match → Wpływy;
    4. otherwise "Bez kategorii", shown on the screen for one-tap assignment.
 3. A refund (money in at a merchant with a spending category) lowers that category's spending; it is not income.
@@ -198,7 +198,7 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `push_subscription` | id, user_id, endpoint, keys_enc |
 
 **Principles:**
-- Raw counterparty names and descriptions are kept encrypted **only until the transaction's category is known** (the household's choice or the dictionary); then they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3.
+- Raw counterparty names and descriptions are kept encrypted **only while the transaction is "Bez kategorii"**; once a category is known (the household's choice, the dictionary or money in = Wpływy) they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3.
 - Merchants with `is_sensitive = true` (e.g. pharmacy, doctor) are shown only as their category, never by name, in notifications.
 - `monthly_total` and `finding` are derived and can always be rebuilt from transactions.
 

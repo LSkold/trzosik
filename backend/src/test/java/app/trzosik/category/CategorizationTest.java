@@ -66,7 +66,8 @@ class CategorizationTest extends IntegrationTest {
     JsonNode uncategorized(Browser b) throws Exception {
         Response r = b.get("/api/merchants/uncategorized");
         assertThat(r.status()).isEqualTo(200);
-        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.raw().getContentAsString());
+        assertThat(r.body().get("total").asInt()).isEqualTo(r.body().get("merchants").size());
+        return r.body().get("merchants");
     }
 
     @Test
@@ -96,7 +97,8 @@ class CategorizationTest extends IntegrationTest {
         importFile(jan, "two-accounts.csv");
 
         assertThat(jdbc.queryForObject("""
-                select count(*) from transaction where category_source = 'DICTIONARY' and description_enc is not null""",
+                select count(*) from transaction where category_source in ('DICTIONARY', 'DIRECTION')
+                   and (description_enc is not null or counterparty_enc is not null)""",
                 Integer.class)).isZero();
         assertThat(jdbc.queryForObject("""
                 select count(*) from transaction where category_source = 'NONE' and description_enc is null""",
@@ -150,6 +152,37 @@ class CategorizationTest extends IntegrationTest {
     }
 
     @Test
+    void wplywyChosenForAPersonNeverTurnsAPaymentIntoIncome() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long person = merchantOf(-30000); // JAN TESTOWY: +300 in, −300 out
+
+        jan.put("/api/merchants/" + person + "/category", Map.of("categoryId", CategoryCode.INCOME.id));
+        assertThat(categoriesByAmount()).containsEntry(30000L, "INCOME/USER")
+                .containsEntry(-30000L, "UNCATEGORIZED/NONE");
+        assertThat(uncategorized(jan)).as("the payment still waits for a category").hasSize(2);
+
+        jan.put("/api/merchants/" + person + "/category", Map.of("categoryId", CategoryCode.OTHER.id));
+        assertThat(categoriesByAmount()).containsEntry(30000L, "INCOME/USER")
+                .containsEntry(-30000L, "OTHER/USER");
+    }
+
+    @Test
+    void rowsWithoutAUsableNameGetNoSharedMerchant() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        byte[] file = new String(fixture("two-accounts.csv"), StandardCharsets.UTF_8)
+                .replace("SKLEP ŻÓŁTY ŚLĄSK SP. Z O.O.  TESTOWO POL 2026-10-29", "123456 2026-10-29")
+                .getBytes(StandardCharsets.UTF_8);
+        Response preview = jan.upload("/api/imports", "file", "noname.csv", file);
+        jan.post("/api/imports/" + preview.body().get("token").asText() + "/confirm", Map.of("labels", Map.of()));
+
+        assertThat(jdbc.queryForObject("select merchant_id is null from transaction where amount_minor = -4520",
+                Boolean.class)).isTrue();
+        assertThat(categoriesByAmount()).containsEntry(-4520L, "UNCATEGORIZED/NONE");
+        assertThat(uncategorized(jan)).as("nothing to tap for a nameless row").hasSize(1);
+    }
+
+    @Test
     void onlySpendingOrIncomeCategoriesCanBeChosen() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         importFile(jan, "two-accounts.csv");
@@ -196,6 +229,19 @@ class CategorizationTest extends IntegrationTest {
         backfill.run(null);
 
         assertThat(categoriesByAmount()).isEqualTo(expected);
+    }
+
+    @Test
+    void aFailedBackfillDoesNotStopTheApp() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        jdbc.update("update transaction set merchant_id = null, category_id = null, category_source = null,"
+                + " description_enc = '\\x0102'::bytea where description_enc is not null");
+
+        backfill.run(null); // the broken ciphertext can't be decrypted
+
+        assertThat(jdbc.queryForObject("select count(*) from transaction where category_source is null",
+                Integer.class)).as("left for the next start").isEqualTo(2);
     }
 
     @Test

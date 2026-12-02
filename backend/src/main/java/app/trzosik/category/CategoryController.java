@@ -34,7 +34,7 @@ class CategoryController {
 
     /** Merchants whose transactions have no category yet ("Przypisz"). */
     @GetMapping("/api/merchants/uncategorized")
-    List<Merchants.Uncategorized> uncategorized() {
+    Merchants.UncategorizedList uncategorized() {
         return merchants.uncategorized(household.id());
     }
 

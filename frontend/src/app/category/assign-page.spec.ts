@@ -39,7 +39,7 @@ function buttons(el: HTMLElement): HTMLButtonElement[] {
 }
 
 describe('AssignPage', () => {
-  async function open() {
+  async function open(list = { total: 2, merchants: MERCHANTS }) {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     });
@@ -48,7 +48,7 @@ describe('AssignPage', () => {
     fixture.detectChanges();
     await settle();
     http.expectOne('/api/categories').flush(CATEGORIES);
-    http.expectOne('/api/merchants/uncategorized').flush(MERCHANTS);
+    http.expectOne('/api/merchants/uncategorized').flush(list);
     await settle();
     fixture.detectChanges();
     return { http, fixture, el: fixture.nativeElement as HTMLElement };
@@ -87,13 +87,63 @@ describe('AssignPage', () => {
     buttons(el)
       .find((b) => b.textContent?.includes('Pomiń'))!
       .click();
+    await settle();
     fixture.detectChanges();
     buttons(el)
       .find((b) => b.textContent?.includes('Pomiń'))!
       .click();
     fixture.detectChanges();
 
+    await settle();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Na razie koniec');
+    expect(el.textContent).toContain('Pominięci sprzedawcy: 2');
+    expect(el.textContent).not.toContain('Wszystko przypisane');
+  });
+
+  it('says everything is assigned only when nothing is left', async () => {
+    const { el } = await open({ total: 0, merchants: [] });
     expect(el.textContent).toContain('Wszystko przypisane');
-    expect(el.textContent).toContain('Nie ma transakcji bez kategorii');
+  });
+
+  it('fetches the next page when more merchants are waiting', async () => {
+    const { http, fixture, el } = await open({ total: 3, merchants: [MERCHANTS[0]] });
+    expect(el.textContent).toContain('1 z 3');
+
+    buttons(el)
+      .find((b) => b.textContent?.includes('Spożywcze'))!
+      .click();
+    http.expectOne('/api/merchants/7/category').flush({ updated: 3 });
+    await settle();
+    http
+      .expectOne('/api/merchants/uncategorized')
+      .flush({ total: 2, merchants: MERCHANTS.slice(1) });
+    await settle();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('2 z 3');
+    expect(el.textContent).toContain('Jan Testowy');
+  });
+
+  it('shows a load error with a retry, not an empty list', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AssignPage);
+    fixture.detectChanges();
+    await settle();
+    http.expectOne('/api/categories').flush(CATEGORIES);
+    http
+      .expectOne('/api/merchants/uncategorized')
+      .flush({}, { status: 500, statusText: 'Server Error' });
+    await settle();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.textContent).toContain('Coś poszło nie tak');
+    expect(el.textContent).toContain('Spróbuj ponownie');
+    expect(el.textContent).not.toContain('Wszystko przypisane');
   });
 });
