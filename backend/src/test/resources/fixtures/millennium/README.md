@@ -9,3 +9,6 @@ real statement here.
   an unquoted comma, so it is shifted by one column.
 - `overlap.csv`: a later export of the first account that overlaps the
   first file by three rows and adds one new row.
+- `two-months.csv`: one account over October and November: a salary each
+  month, more spent on groceries in November (a fact), and a transfer to an
+  account that is not in the app (marked as internal by hand in the tests).

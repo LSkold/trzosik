@@ -128,7 +128,7 @@ public class Categorizer {
     private long storedBiggestPayment(long householdId, long merchantId) {
         Long max = jdbc.queryForObject("""
                 select max(-amount_minor) from transaction
-                 where household_id = ? and merchant_id = ? and amount_minor < 0""", Long.class, householdId, merchantId);
+                 where household_id = ? and merchant_id = ? and amount_minor < 0 and not is_internal""", Long.class, householdId, merchantId);
         return max == null ? 0 : max;
     }
 
@@ -153,12 +153,53 @@ public class Categorizer {
     }
 
     /** The merchant's display name. */
-    String name(long householdId, byte[] nameKey, byte[] nameEnc) {
+    public String name(long householdId, byte[] nameKey, byte[] nameEnc) {
         return new String(keys.decrypt(Accounts.dataKey(householdId), nameEnc, nameContext(nameKey)),
                 StandardCharsets.UTF_8);
     }
 
     private static String nameContext(byte[] key) {
         return "merchant:" + HEX.formatHex(key);
+    }
+    /**
+     * Decides again, for all money in of the household, whether it is a refund
+     * (CLAUDE.md §5): a merchant with a category (the household's choice, else
+     * the dictionary's) and no bigger than the biggest payment to it that is not
+     * a transfer between our own accounts. Run after transfers change (an
+     * import, or a mark by hand), since that can move the biggest payment.
+     * Transfers themselves are left as they are. Returns how many rows changed.
+     */
+    public int recheckRefunds(long householdId) {
+        return jdbc.update("""
+                with pay as (
+                    select merchant_id, max(-amount_minor) as biggest from transaction
+                     where household_id = ? and amount_minor < 0 and not is_internal and merchant_id is not null
+                     group by merchant_id),
+                dict as (
+                    select distinct on (merchant_id) merchant_id, category_id from transaction
+                     where household_id = ? and category_source = 'DICTIONARY' and amount_minor < 0
+                     order by merchant_id, id),
+                decided as (
+                    select t.id,
+                           case when coalesce(m.category_id, d.category_id) is not null
+                                     and t.amount_minor <= coalesce(p.biggest, 0)
+                                then coalesce(m.category_id, d.category_id) else ? end as category_id,
+                           case when coalesce(m.category_id, d.category_id) is not null
+                                     and t.amount_minor <= coalesce(p.biggest, 0)
+                                then case when m.category_id is not null then 'USER' else 'DICTIONARY' end
+                                else 'DIRECTION' end as category_source
+                      from transaction t
+                      join merchant m on m.id = t.merchant_id and m.household_id = t.household_id
+                      left join dict d on d.merchant_id = t.merchant_id
+                      left join pay p on p.merchant_id = t.merchant_id
+                     where t.household_id = ? and t.amount_minor > 0 and not t.is_internal
+                       and t.category_source in ('USER', 'DICTIONARY', 'DIRECTION'))
+                update transaction t
+                   set category_id = x.category_id, category_source = x.category_source,
+                       counterparty_enc = null, description_enc = null
+                  from decided x
+                 where t.id = x.id and t.household_id = ?
+                   and (t.category_id, t.category_source) is distinct from (x.category_id, x.category_source)""",
+                householdId, householdId, CategoryCode.INCOME.id, householdId, householdId);
     }
 }

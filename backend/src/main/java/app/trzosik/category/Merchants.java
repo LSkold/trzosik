@@ -61,8 +61,10 @@ class Merchants {
                    byte[] exampleEnc, byte[] exampleDedup) {}
         List<Row> rows = jdbc.query("""
                 select m.id, m.name_key, m.name_enc, count(*), sum(t.amount_minor), max(t.booking_date),
-                       (array_agg(t.description_enc order by t.booking_date desc, t.id desc))[1],
-                       (array_agg(t.dedup_key order by t.booking_date desc, t.id desc))[1]
+                       (array_agg(t.description_enc order by t.booking_date desc, t.id desc)
+                            filter (where t.description_enc is not null))[1],
+                       (array_agg(t.dedup_key order by t.booking_date desc, t.id desc)
+                            filter (where t.description_enc is not null))[1]
                   from transaction t
                   join merchant m on m.id = t.merchant_id and m.household_id = t.household_id
                  where t.household_id = ? and t.category_source = 'NONE' and not t.is_internal
@@ -116,7 +118,8 @@ class Merchants {
                    set category_id = ?, category_source = 'USER', counterparty_enc = null, description_enc = null
                  where merchant_id = ? and household_id = ? and amount_minor > 0
                    and amount_minor <= (select coalesce(max(-amount_minor), 0) from transaction
-                                         where merchant_id = ? and household_id = ? and amount_minor < 0)""",
+                                         where merchant_id = ? and household_id = ? and amount_minor < 0
+                                           and not is_internal)""",
                 categoryId, merchantId, householdId, merchantId, householdId);
         log.info("Household {} chose category {} for merchant {}: {} payments, {} refunds", householdId, categoryId,
                 merchantId, payments, refunds);
