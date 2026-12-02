@@ -1,10 +1,19 @@
 # Build
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
+# Maven Central answers 429 when it is busy: retry with a pause instead of failing the build.
+ENV MAVEN_OPTS="-Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000 -Daether.connector.http.retryHandler.serviceUnavailable=429,503"
 COPY pom.xml .
-RUN mvn -B -q dependency:go-offline
+# Download everything the build needs in a layer that changes only with pom.xml (cached in CI).
+# dependency:go-offline misses some of it, so also package an empty stub project.
+RUN mvn -B -q dependency:go-offline \
+ && mkdir -p src/main/java/stub \
+ && echo 'package stub; class Stub {}' > src/main/java/stub/Stub.java \
+ && mvn -B -q package -DskipTests -Dspring-boot.repackage.skip=true \
+ && rm -rf src target
 COPY src src
-RUN mvn -B -q package -DskipTests
+# Offline: every dependency is already in the layer above, so no download can fail here.
+RUN mvn -B -q -o package -DskipTests
 
 # Run: small JRE image, non-root user
 FROM eclipse-temurin:21-jre-alpine
