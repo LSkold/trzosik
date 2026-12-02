@@ -172,7 +172,7 @@ Every transaction gets a merchant and a category by plain code, the same way eve
   3. **Unclear cases:** the app asks "Czy to przelew między Wami?", and one tap confirms.
   4. A confirmed case becomes a saved **rule** (e.g. title "na życie" between these two accounts = internal), applied automatically from then on.
 - **Milestone 3 has the basic version:** rule 1 (re-run after every import, so an account added later also marks older transfers to it) plus marking or unmarking a transaction by hand. Rules 2–4 come in milestone 4.
-- **Month summary facts:** a category's spending is a fact when it grew by at least 10% and at least 50 zł vs the previous month; the biggest such increase is shown. "Bez kategorii" is never a fact. Only PLN rows count. A transfer between our own accounts is not a payment when deciding what counts as a refund.
+- **Month summary facts:** a category's spending is a fact when it grew by at least 10% and at least 50 zł vs the previous month; the biggest such increase is shown. "Bez kategorii" is never a fact. Only PLN rows count. A transfer between our own accounts is not a payment when deciding what counts as a refund. Refunds are decided again whenever transfers change (after an import or a mark by hand). A category whose refunds beat its payments shows a negative net, so the bars add up to the spending total.
 
 ---
 

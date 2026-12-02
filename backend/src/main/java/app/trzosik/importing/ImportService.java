@@ -157,6 +157,7 @@ class ImportService {
         }
         int added = transactions.insertNew(householdId, batchId, rows);
         transfers.markOwnAccounts(householdId);
+        categorizer.recheckRefunds(householdId);   // a transfer is not a payment a refund can match
         jdbc.update("update import_batch set added_count = ? where id = ? and household_id = ?",
                 added, batchId, householdId);
         int total = statement.rows().size();

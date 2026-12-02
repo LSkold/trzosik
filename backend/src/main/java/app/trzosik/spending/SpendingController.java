@@ -25,14 +25,11 @@ class SpendingController {
 
     private final SpendingSummary summary;
     private final MonthTransactions transactions;
-    private final Transfers transfers;
     private final CurrentHousehold household;
 
-    SpendingController(SpendingSummary summary, MonthTransactions transactions, Transfers transfers,
-                       CurrentHousehold household) {
+    SpendingController(SpendingSummary summary, MonthTransactions transactions, CurrentHousehold household) {
         this.summary = summary;
         this.transactions = transactions;
-        this.transfers = transfers;
         this.household = household;
     }
 
@@ -57,7 +54,7 @@ class SpendingController {
         if (body == null || body.internal() == null) {
             throw new BadRequest();
         }
-        transfers.setInternal(household.id(), id, body.internal());
+        transactions.setInternal(household.id(), id, body.internal());
     }
 
     private static YearMonth month(String value) {

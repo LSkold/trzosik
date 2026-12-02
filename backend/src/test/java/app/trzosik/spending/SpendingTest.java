@@ -296,6 +296,47 @@ class SpendingTest extends IntegrationTest {
     }
 
     @Test
+    void markingATransferDecidesRefundsAgain() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long out = transactionId(-30_000);
+        long in = transactionId(30_000);
+        jan.put("/api/transactions/" + out + "/internal", Map.of("internal", false));
+        jan.put("/api/transactions/" + in + "/internal", Map.of("internal", false));
+        long merchant = jdbc.queryForObject("select merchant_id from transaction where id = ?", Long.class, out);
+        jan.put("/api/merchants/" + merchant + "/category", Map.of("categoryId", 12));
+        String sql = "select category_id || '/' || category_source from transaction where id = ?";
+        assertThat(jdbc.queryForObject(sql, String.class, in)).isEqualTo("12/USER");   // a refund of the 300 out
+
+        jan.put("/api/transactions/" + out + "/internal", Map.of("internal", true));
+        assertThat(jdbc.queryForObject(sql, String.class, in)).isEqualTo("13/DIRECTION");   // nothing left to refund
+
+        jan.put("/api/transactions/" + out + "/internal", Map.of("internal", false));
+        assertThat(jdbc.queryForObject(sql, String.class, in)).isEqualTo("12/USER");
+    }
+
+    @Test
+    void barsAddUpToSpendingEvenWithABigRefund() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-months.csv");
+        // An October café payment refunded in November, bigger than November's café spending.
+        jdbc.update("""
+                insert into transaction (household_id, account_id, import_batch_id, booking_date, amount_minor, currency,
+                                         raw_key, dedup_key, merchant_id, category_id, category_source)
+                select household_id, account_id, import_batch_id, date '2026-11-20', 8000, currency,
+                       '\\x01'::bytea, '\\x02'::bytea, merchant_id, category_id, category_source
+                  from transaction where amount_minor = -5500""");
+
+        JsonNode nov = summary(jan, "?month=2026-11");
+        long bars = 0;
+        for (JsonNode c : nov.get("categories")) {
+            bars += c.get("amountMinor").asLong();
+        }
+        assertThat(bars).isEqualTo(nov.get("spendingMinor").asLong());
+        assertThat(categories(nov)).endsWith("EATING_OUT=-2500");
+    }
+
+    @Test
     void rejectsABadMonth() throws Exception {
         Browser jan = member("Dom Testowy", "jan@example.test");
         assertThat(jan.get("/api/spending/summary?month=listopad").status()).isEqualTo(400);

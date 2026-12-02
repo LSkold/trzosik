@@ -30,6 +30,11 @@ class SpendingSummary {
     /** ...and at least this many percent of the previous month. */
     static final int FACT_MIN_PERCENT = 10;
 
+    /**
+     * Net spending of a category in the month, biggest first. Negative when its
+     * refunds were bigger than its payments, so the bars always add up to the
+     * spending total.
+     */
     record CategoryTotal(long id, String code, String name, long amountMinor) {}
 
     /** "Zakupy online +12% względem października": spending in a category grew vs the previous month. */
@@ -63,7 +68,7 @@ class SpendingSummary {
         long income = now.values().stream().filter(t -> t.kind.equals("INCOME")).mapToLong(t -> t.sum).sum();
         long spending = -now.values().stream().filter(t -> !t.kind.equals("INCOME")).mapToLong(t -> t.sum).sum();
         List<CategoryTotal> categories = now.values().stream()
-                .filter(t -> !t.kind.equals("INCOME") && t.sum < 0)
+                .filter(t -> !t.kind.equals("INCOME") && t.sum != 0)
                 .map(t -> new CategoryTotal(t.id, t.code, t.name, -t.sum))
                 .sorted(Comparator.comparingLong(CategoryTotal::amountMinor).reversed()
                         .thenComparingLong(CategoryTotal::id))

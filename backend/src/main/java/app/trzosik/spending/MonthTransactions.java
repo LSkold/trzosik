@@ -2,12 +2,14 @@ package app.trzosik.spending;
 
 import app.trzosik.category.Categorizer;
 import app.trzosik.category.CategoryCode;
+import app.trzosik.transaction.Transfers;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The transactions behind one bar of the summary (tap a category), or the
@@ -34,10 +36,19 @@ class MonthTransactions {
 
     private final JdbcTemplate jdbc;
     private final Categorizer categorizer;
+    private final Transfers transfers;
 
-    MonthTransactions(JdbcTemplate jdbc, Categorizer categorizer) {
+    MonthTransactions(JdbcTemplate jdbc, Categorizer categorizer, Transfers transfers) {
         this.jdbc = jdbc;
         this.categorizer = categorizer;
+        this.transfers = transfers;
+    }
+
+    /** Marks or unmarks a transfer by hand; refunds of the same merchants are decided again. */
+    @Transactional
+    void setInternal(long householdId, long transactionId, boolean internal) {
+        transfers.setInternal(householdId, transactionId, internal);
+        categorizer.recheckRefunds(householdId);
     }
 
     /**
