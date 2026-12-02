@@ -153,7 +153,7 @@ public class Categorizer {
     }
 
     /** The merchant's display name. */
-    String name(long householdId, byte[] nameKey, byte[] nameEnc) {
+    public String name(long householdId, byte[] nameKey, byte[] nameEnc) {
         return new String(keys.decrypt(Accounts.dataKey(householdId), nameEnc, nameContext(nameKey)),
                 StandardCharsets.UTF_8);
     }

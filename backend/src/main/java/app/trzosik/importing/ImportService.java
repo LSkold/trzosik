@@ -6,6 +6,7 @@ import app.trzosik.importing.ImportException.Code;
 import app.trzosik.shared.crypto.DataKeys;
 import app.trzosik.shared.crypto.Hashing;
 import app.trzosik.transaction.Transactions;
+import app.trzosik.transaction.Transfers;
 import app.trzosik.transaction.Transactions.NewTransaction;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -62,16 +63,19 @@ class ImportService {
     private final Transactions transactions;
     private final DataKeys keys;
     private final Categorizer categorizer;
+    private final Transfers transfers;
     private final JdbcTemplate jdbc;
 
     ImportService(CsvStatementParser parser, ImportPreviews previews, Accounts accounts,
-                  Transactions transactions, DataKeys keys, Categorizer categorizer, JdbcTemplate jdbc) {
+                  Transactions transactions, DataKeys keys, Categorizer categorizer, Transfers transfers,
+                  JdbcTemplate jdbc) {
         this.parser = parser;
         this.previews = previews;
         this.accounts = accounts;
         this.transactions = transactions;
         this.keys = keys;
         this.categorizer = categorizer;
+        this.transfers = transfers;
         this.jdbc = jdbc;
     }
 
@@ -152,6 +156,7 @@ class ImportService {
             rows.addAll(prepare(householdId, accountId, e.getValue(), true));
         }
         int added = transactions.insertNew(householdId, batchId, rows);
+        transfers.markOwnAccounts(householdId);
         jdbc.update("update import_batch set added_count = ? where id = ? and household_id = ?",
                 added, batchId, householdId);
         int total = statement.rows().size();

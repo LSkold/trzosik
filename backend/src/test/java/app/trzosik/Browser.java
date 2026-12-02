@@ -92,7 +92,7 @@ public final class Browser {
             }
         }
         String text = res.getContentAsString();
-        JsonNode body = text.isBlank() || !text.trim().startsWith("{") ? null : JSON.readTree(text);
+        JsonNode body = text.isBlank() || !(text.trim().startsWith("{") || text.trim().startsWith("[")) ? null : JSON.readTree(text);
         return new Response(res.getStatus(), body, res);
     }
 }
