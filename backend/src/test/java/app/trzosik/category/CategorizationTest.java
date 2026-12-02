@@ -1,0 +1,223 @@
+package app.trzosik.category;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import app.trzosik.Browser;
+import app.trzosik.Browser.Response;
+import app.trzosik.IntegrationTest;
+import app.trzosik.auth.TotpCodes;
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.test.web.servlet.MockMvc;
+
+@ExtendWith(OutputCaptureExtension.class)
+class CategorizationTest extends IntegrationTest {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    CategoryBackfill backfill;
+
+    Browser member(String household, String email) throws Exception {
+        Browser b = new Browser(mvc);
+        b.post("/api/setup", Map.of("householdName", household, "displayName", "Jan",
+                "email", email, "password", "Testowe-Haslo-123"));
+        String secret = b.post("/api/auth/totp/setup", null).body().get("secret").asText();
+        b.post("/api/auth/totp/confirm", Map.of("code", TotpCodes.at(secret, clock.instant())));
+        return b;
+    }
+
+    static byte[] fixture(String name) throws IOException {
+        try (InputStream in = CategorizationTest.class.getResourceAsStream("/fixtures/millennium/" + name)) {
+            return in.readAllBytes();
+        }
+    }
+
+    void importFile(Browser b, String fixture) throws Exception {
+        Response preview = b.upload("/api/imports", "file", fixture, fixture(fixture));
+        assertThat(preview.status()).isEqualTo(200);
+        Response done = b.post("/api/imports/" + preview.body().get("token").asText() + "/confirm",
+                Map.of("labels", Map.of()));
+        assertThat(done.status()).isEqualTo(200);
+    }
+
+    /** amount → "CATEGORY_CODE/SOURCE" for every stored transaction. */
+    Map<Long, String> categoriesByAmount() {
+        Map<Long, String> out = new HashMap<>();
+        jdbc.query("""
+                select t.amount_minor, c.code, t.category_source from transaction t join category c on c.id = t.category_id""",
+                rs -> {
+                    out.put(rs.getLong(1), rs.getString(2) + "/" + rs.getString(3));
+                });
+        return out;
+    }
+
+    JsonNode uncategorized(Browser b) throws Exception {
+        Response r = b.get("/api/merchants/uncategorized");
+        assertThat(r.status()).isEqualTo(200);
+        return new com.fasterxml.jackson.databind.ObjectMapper().readTree(r.raw().getContentAsString());
+    }
+
+    @Test
+    void importGivesEveryTransactionAMerchantAndACategory() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+
+        assertThat(jdbc.queryForObject("select count(*) from transaction where merchant_id is null or category_id is null",
+                Integer.class)).isZero();
+        assertThat(categoriesByAmount()).containsEntry(-9999L, "HEALTH/DICTIONARY")      // APTEKA TESTOWA
+                .containsEntry(-1250L, "EATING_OUT/DICTIONARY")                          // KAWIARNIA PRZYKLADOWA
+                .containsEntry(-4520L, "UNCATEGORIZED/NONE")                             // SKLEP ŻÓŁTY ŚLĄSK
+                .containsEntry(500000L, "INCOME/DIRECTION")                              // FIRMA TESTOWA (salary)
+                .containsEntry(-30000L, "UNCATEGORIZED/NONE")                            // JAN TESTOWY, money out
+                .containsEntry(30000L, "INCOME/DIRECTION");                              // JAN TESTOWY, money in
+        // The two coffees are one merchant; the pharmacy is marked sensitive.
+        assertThat(jdbc.queryForObject("select count(distinct merchant_id) from transaction where amount_minor = -1250",
+                Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                select m.is_sensitive from merchant m join transaction t on t.merchant_id = m.id
+                 where t.amount_minor = -9999""", Boolean.class)).isTrue();
+    }
+
+    @Test
+    void textsAreKeptOnlyUntilTheCategoryIsKnown() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+
+        assertThat(jdbc.queryForObject("""
+                select count(*) from transaction where category_source = 'DICTIONARY' and description_enc is not null""",
+                Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from transaction where category_source = 'NONE' and description_enc is null""",
+                Integer.class)).isZero();
+    }
+
+    @Test
+    void listsMerchantsWithoutACategoryWithTheirLatestDescription() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+
+        JsonNode list = uncategorized(jan);
+        assertThat(list).hasSize(2);
+        Map<String, JsonNode> byName = new HashMap<>();
+        list.forEach(m -> byName.put(m.get("name").asText(), m));
+        assertThat(byName).containsOnlyKeys("Sklep Żółty Śląsk Testowo", "Jan Testowy");
+        JsonNode shop = byName.get("Sklep Żółty Śląsk Testowo");
+        assertThat(shop.get("count").asInt()).isEqualTo(1);
+        assertThat(shop.get("totalMinor").asLong()).isEqualTo(-4520);
+        assertThat(shop.get("lastDate").asText()).isEqualTo("2026-10-30");
+        assertThat(shop.get("example").asText()).startsWith("SKLEP ŻÓŁTY ŚLĄSK");
+        assertThat(byName.get("Jan Testowy").get("example").asText()).isEqualTo("NA ZYCIE");
+    }
+
+    @Test
+    void aChoiceAppliesToPastAndFutureTransactionsOfTheMerchant() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long shop = merchantOf(-4520);
+
+        Response chosen = jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.GROCERIES.id));
+        assertThat(chosen.status()).isEqualTo(200);
+        assertThat(chosen.body().get("updated").asInt()).isEqualTo(1);
+        assertThat(categoriesByAmount()).containsEntry(-4520L, "GROCERIES/USER");
+        assertThat(jdbc.queryForObject("select description_enc is null and counterparty_enc is null from transaction"
+                + " where amount_minor = -4520", Boolean.class)).as("raw texts deleted once categorized").isTrue();
+        assertThat(uncategorized(jan)).hasSize(1);
+
+        importFile(jan, "overlap.csv"); // adds SKLEP ŻÓŁTY ŚLĄSK for -20.00
+        assertThat(categoriesByAmount()).containsEntry(-2000L, "GROCERIES/USER");
+        assertThat(merchantOf(-2000)).isEqualTo(shop);
+    }
+
+    @Test
+    void theHouseholdsChoiceBeatsTheDictionary() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+
+        jan.put("/api/merchants/" + merchantOf(-1250) + "/category", Map.of("categoryId", CategoryCode.FUN.id));
+        assertThat(categoriesByAmount()).containsEntry(-1250L, "FUN/USER");
+    }
+
+    @Test
+    void onlySpendingOrIncomeCategoriesCanBeChosen() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        String url = "/api/merchants/" + merchantOf(-4520) + "/category";
+
+        assertThat(jan.put(url, Map.of("categoryId", CategoryCode.UNCATEGORIZED.id)).error()).isEqualTo("INVALID_CATEGORY");
+        assertThat(jan.put(url, Map.of("categoryId", 999)).error()).isEqualTo("INVALID_CATEGORY");
+        assertThat(jan.put(url, Map.of()).error()).isEqualTo("INVALID_CATEGORY");
+        assertThat(jan.put(url, Map.of("categoryId", CategoryCode.INCOME.id)).status()).isEqualTo(200);
+    }
+
+    @Test
+    void anotherHouseholdCannotSeeOrChangeTheMerchants() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        long shop = merchantOf(-4520);
+        // A second household (created directly: setup is only allowed once).
+        Browser ola = new Browser(mvc);
+        jdbc.update("insert into household (name) values ('Dom Drugi')");
+        String invite = jan.post("/api/household/invites", null).body().get("token").asText();
+        long otherHousehold = jdbc.queryForObject("select max(id) from household", Long.class);
+        jdbc.update("update household_invite set household_id = ?", otherHousehold);
+        ola.post("/api/invites/accept", Map.of("token", invite, "displayName", "Ola",
+                "email", "ola@example.test", "password", "Testowe-Haslo-123"));
+        String secret = ola.post("/api/auth/totp/setup", null).body().get("secret").asText();
+        ola.post("/api/auth/totp/confirm", Map.of("code", TotpCodes.at(secret, clock.instant())));
+
+        assertThat(uncategorized(ola)).isEmpty();
+        Response r = ola.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.GROCERIES.id));
+        assertThat(r.status()).isEqualTo(404);
+        assertThat(categoriesByAmount()).containsEntry(-4520L, "UNCATEGORIZED/NONE");
+    }
+
+    @Test
+    void olderTransactionsAreCategorizedOnStartup() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        Map<Long, String> expected = categoriesByAmount();
+        // Rows stored before milestone 3 had texts and no merchant.
+        jdbc.update("update transaction set merchant_id = null, category_id = null, category_source = null"
+                + " where description_enc is not null");
+        jdbc.update("delete from merchant where id not in (select merchant_id from transaction where merchant_id is not null)");
+
+        backfill.run(null);
+
+        assertThat(categoriesByAmount()).isEqualTo(expected);
+    }
+
+    @Test
+    void logsHoldNoNamesOrAmounts(CapturedOutput output) throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "two-accounts.csv");
+        uncategorized(jan);
+        jan.put("/api/merchants/" + merchantOf(-4520) + "/category", Map.of("categoryId", CategoryCode.GROCERIES.id));
+
+        String logs = output.getAll().toUpperCase();
+        for (String secret : List.of("SKLEP", "ŻÓŁTY", "ZOLTY", "APTEKA", "KAWIARNIA", "TESTOWY", "45.20", "4520")) {
+            assertThat(logs).as(secret).doesNotContain(secret.toUpperCase());
+        }
+    }
+
+    long merchantOf(long amountMinor) {
+        return jdbc.queryForObject("select merchant_id from transaction where amount_minor = ? limit 1", Long.class,
+                amountMinor);
+    }
+
+    @SuppressWarnings("unused")
+    private static String utf8(byte[] b) {
+        return new String(b, StandardCharsets.UTF_8);
+    }
+}

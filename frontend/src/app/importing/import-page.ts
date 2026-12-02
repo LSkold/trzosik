@@ -26,7 +26,10 @@ const FILE_UNREADABLE = 'Nie udało się odczytać pliku z telefonu. Wybierz go 
         </p>
         <p class="hint">Plik nie został nigdzie zapisany.</p>
       </section>
-      <button class="primary" type="button" (click)="reset()">Zaimportuj kolejny plik</button>
+      <div class="actions">
+        <a class="primary link" routerLink="/przypisz">Przypisz kategorie</a>
+        <button class="secondary" type="button" (click)="reset()">Zaimportuj kolejny plik</button>
+      </div>
     } @else if (preview(); as p) {
       <section class="card">
         <p class="big">{{ p.bank }} · {{ p.rowCount }} {{ plural(p.rowCount) }}</p>

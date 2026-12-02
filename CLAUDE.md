@@ -21,7 +21,8 @@ This file is the single source of truth for the project. Claude Code reads it au
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
-- [ ] Milestones 3–6 (see §12); plan for 3 (Wydatki) agreed on 2026-12-01
+- [ ] **Milestone 3: Wydatki** ← in progress: categories, merchants and deterministic categorization with the "Przypisz" screen (3a); next the month summary API (3b) and the screen (3c)
+- [ ] Milestones 4–6 (see §12)
 
 ---
 
@@ -148,10 +149,10 @@ Bank fees (e.g. SMS notifications), deferred payments (PayU / PayPo), irregular 
 
 Every transaction gets a merchant and a category by plain code, the same way every time:
 
-1. **Normalize** the counterparty name (or the description when it is empty): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names. "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household.
+1. **Normalize** the counterparty name (or the description when it is empty or a payment processor such as PayU): upper case, no diacritics, no card numbers, dates, store numbers or other tokens with digits, no legal forms (SP. Z O.O., S.A.), no city names after the first word, at most four words (`category/MerchantName.java`). "Żabka Z1234 Warszawa" becomes `ZABKA`. Same normalized name = same merchant in the household.
 2. **Priority**, first match wins:
    1. the household's own choice: once someone picks a category for a merchant, it applies to all its transactions, past and future;
-   2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests;
+   2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests (`category/Dictionary.java`). The longest matching pattern wins; a pattern under 6 letters must start the name. A chain match renames the merchant (all Żabka shops are one merchant); health places are marked sensitive;
    3. direction: money in with no match → Wpływy;
    4. otherwise "Bez kategorii", shown on the screen for one-tap assignment.
 3. A refund (money in at a merchant with a spending category) lowers that category's spending; it is not income.
@@ -185,10 +186,10 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `household_invite` | id, household_id, token_hash, created_by, expires_at, used_at, used_by |
 | `account` | id, household_id, owner_user_id, bank, label, type (CHECKING / SAVINGS / CREDIT), currency, `number_hmac` |
 | `import_batch` | id, household_id, created_by, recipe (name), file_sha256 (unique per household), period_from, period_to, row_count, added_count, created_at. No account_id: one Millennium file can hold two accounts. |
-| `transaction` | id, household_id, account_id, import_batch_id, booking_date, amount_minor, currency, merchant_id, category_id, `counterparty_key` (HMAC of the counterparty account number, else of its name), `raw_key` (HMAC of the raw counterparty + description), `counterparty_enc` / `description_enc` (BYTEA, encrypted, only until a merchant is assigned), is_internal, transfer_pair_id, dedup_key (unique) |
-| `merchant` | id, display_name, normalized_name, default_category_id, `is_sensitive` |
-| `category` | id, name_pl, parent_id, sort |
-| `rule` | id, household_id, kind, match JSONB, action JSONB, created_from (USER_CONFIRMED / SYSTEM) |
+| `transaction` | id, household_id, account_id, import_batch_id, booking_date, amount_minor, currency, merchant_id, category_id, category_source (USER / DICTIONARY / DIRECTION / NONE), `counterparty_key` (HMAC of the counterparty account number, else of its name), `raw_key` (HMAC of the raw counterparty + description), `counterparty_enc` / `description_enc` (BYTEA, encrypted, only until the category is known), is_internal, transfer_pair_id, dedup_key (unique) |
+| `merchant` | id, household_id, `name_key` (HMAC of the normalized name, unique per household), `name_enc` (display name, encrypted: it can be a person), category_id (the household's own choice, null until chosen), `is_sensitive` |
+| `category` | id (fixed, seeded), code, name_pl, kind (SPENDING / INCOME / NONE), sort. No subcategories. |
+| `rule` | id, household_id, kind, match JSONB, action JSONB, created_from (USER_CONFIRMED / SYSTEM). Milestone 4 (internal transfers); a merchant's category choice lives on `merchant`. |
 | `recurring_item` | id, household_id, merchant_id, kind (SUBSCRIPTION / YEARLY / INSTALMENT / MORTGAGE), amount_minor, cycle, next_date, confirmed, paid_count, total_count |
 | `account_balance` | account_id, month, balance_minor (month-end) |
 | `monthly_total` | household_id, month, category_id, amount_minor (derived; rebuildable) |
@@ -197,7 +198,7 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `push_subscription` | id, user_id, endpoint, keys_enc |
 
 **Principles:**
-- Raw counterparty names and descriptions are kept encrypted **only until the transaction is mapped to a `merchant`** (via `raw_key` and rules, milestone 3); then they are deleted and the app shows the merchant name. Decided 2026-12-01.
+- Raw counterparty names and descriptions are kept encrypted **only until the transaction's category is known** (the household's choice or the dictionary); then they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3.
 - Merchants with `is_sensitive = true` (e.g. pharmacy, doctor) are shown only as their category, never by name, in notifications.
 - `monthly_total` and `finding` are derived and can always be rebuilt from transactions.
 

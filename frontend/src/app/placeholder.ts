@@ -14,6 +14,7 @@ import { StatusService } from './status';
       <p class="caption">Ten ekran pojawi się w etapie {{ milestone() }}.</p>
       @if (importLink()) {
         <a class="cta" routerLink="/import">Zaimportuj wyciąg</a>
+        <a class="cta secondary" routerLink="/przypisz">Przypisz kategorie</a>
       }
     </section>
 
@@ -34,23 +35,78 @@ import { StatusService } from './status';
     </section>
   `,
   styles: `
-    :host { display: block; padding: 8px 16px 24px; }
-    h1 { font-size: 16px; font-weight: 800; margin: 8px 0 12px; }
-    .card { background: var(--surface); border-radius: 22px; padding: 16px 18px; margin-bottom: 12px; }
-    .card p { margin: 0; }
-    .lead { font-size: 20px; font-weight: 800; }
-    .caption { color: var(--muted); font-size: 13px; margin-top: 4px !important; }
-    .status p:first-child { font-weight: 700; display: flex; align-items: center; gap: 8px; }
-    .dot { width: 10px; height: 10px; border-radius: 999px; display: inline-block; }
-    .dot.ok { background: var(--positive); }
-    .dot.err { background: var(--attention); }
+    :host {
+      display: block;
+      padding: 8px 16px 24px;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 800;
+      margin: 8px 0 12px;
+    }
+    .card {
+      background: var(--surface);
+      border-radius: 22px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+    }
+    .card p {
+      margin: 0;
+    }
+    .lead {
+      font-size: 20px;
+      font-weight: 800;
+    }
+    .caption {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 4px !important;
+    }
+    .status p:first-child {
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .dot.ok {
+      background: var(--positive);
+    }
+    .dot.err {
+      background: var(--attention);
+    }
     .cta {
-      display: inline-flex; align-items: center; margin-top: 12px; min-height: 44px; padding: 0 20px;
-      border-radius: 999px; background: var(--accent); color: var(--ink); font-weight: 800; text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      margin-top: 12px;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--ink);
+      font-weight: 800;
+      text-decoration: none;
+    }
+    .cta.secondary {
+      margin-left: 8px;
+      background: var(--bg);
+      border: 1px solid var(--tint);
     }
     button {
-      margin-top: 12px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
-      background: var(--accent); color: var(--ink); font: inherit; font-weight: 800;
+      margin-top: 12px;
+      min-height: 44px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--ink);
+      font: inherit;
+      font-weight: 800;
     }
   `,
 })

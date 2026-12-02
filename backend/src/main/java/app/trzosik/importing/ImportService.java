@@ -1,5 +1,6 @@
 package app.trzosik.importing;
 
+import app.trzosik.category.Categorizer;
 import app.trzosik.household.Accounts;
 import app.trzosik.importing.ImportException.Code;
 import app.trzosik.shared.crypto.DataKeys;
@@ -59,15 +60,17 @@ class ImportService {
     private final Accounts accounts;
     private final Transactions transactions;
     private final DataKeys keys;
+    private final Categorizer categorizer;
     private final JdbcTemplate jdbc;
 
     ImportService(CsvStatementParser parser, ImportPreviews previews, Accounts accounts,
-                  Transactions transactions, DataKeys keys, JdbcTemplate jdbc) {
+                  Transactions transactions, DataKeys keys, Categorizer categorizer, JdbcTemplate jdbc) {
         this.parser = parser;
         this.previews = previews;
         this.accounts = accounts;
         this.transactions = transactions;
         this.keys = keys;
+        this.categorizer = categorizer;
         this.jdbc = jdbc;
     }
 
@@ -168,28 +171,45 @@ class ImportService {
     // --- keys and encryption ---
 
     /**
-     * HMAC keys and (optionally) encrypted texts for each row. The dedup key is
-     * HMAC(account, date, amount, raw_key, ordinal of identical rows that day),
-     * so two equal coffees on one day stay two rows, and re-imports match.
+     * HMAC keys for each row and, when storing, its merchant, category and
+     * encrypted texts. The dedup key is HMAC(account, date, amount, raw_key,
+     * ordinal of identical rows that day), so two equal coffees on one day
+     * stay two rows, and re-imports match.
      */
-    private List<NewTransaction> prepare(long householdId, long accountId, List<StatementRow> rows, boolean encrypt) {
+    private List<NewTransaction> prepare(long householdId, long accountId, List<StatementRow> rows, boolean store) {
         String hk = Accounts.hmacKey(householdId);
+        List<Categorizer.Assignment> categories = store
+                ? categorizer.assign(householdId, rows.stream()
+                        .map(r -> new Categorizer.Input(r.counterparty(), r.description(), r.amountMinor())).toList())
+                : null;
         Map<String, Integer> ordinals = new HashMap<>();
         List<NewTransaction> out = new ArrayList<>(rows.size());
-        for (StatementRow r : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            StatementRow r = rows.get(i);
             byte[] rawKey = keys.hmac(hk, "raw:" + norm(r.counterparty()) + "\u001f" + norm(r.description()));
             String base = accountId + "|" + r.date() + "|" + r.amountMinor() + "|" + HEX.formatHex(rawKey);
             int ordinal = ordinals.merge(base, 1, Integer::sum);
             byte[] dedupKey = keys.hmac(hk, "dedup:" + base + "|" + ordinal);
             byte[] counterpartyEnc = null;
             byte[] descriptionEnc = null;
-            if (encrypt) {
-                String ctx = "transaction:" + HEX.formatHex(dedupKey);
-                counterpartyEnc = encrypt(householdId, r.counterparty(), ctx + ":counterparty");
-                descriptionEnc = encrypt(householdId, r.description(), ctx + ":description");
+            Long merchantId = null;
+            Long categoryId = null;
+            String source = null;
+            if (store) {
+                Categorizer.Assignment a = categories.get(i);
+                merchantId = a.merchantId();
+                categoryId = a.categoryId();
+                source = a.source().name();
+                if (a.keepTexts()) {
+                    counterpartyEnc = encrypt(householdId, r.counterparty(),
+                            Transactions.textContext(dedupKey, "counterparty"));
+                    descriptionEnc = encrypt(householdId, r.description(),
+                            Transactions.textContext(dedupKey, "description"));
+                }
             }
             out.add(new NewTransaction(accountId, r.date(), r.amountMinor(), r.currency(),
-                    counterpartyKey(householdId, r), rawKey, counterpartyEnc, descriptionEnc, dedupKey));
+                    counterpartyKey(householdId, r), rawKey, counterpartyEnc, descriptionEnc, dedupKey,
+                    merchantId, categoryId, source));
         }
         return out;
     }

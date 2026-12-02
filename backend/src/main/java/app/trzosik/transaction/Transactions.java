@@ -29,7 +29,15 @@ public class Transactions {
             byte[] rawKey,
             byte[] counterpartyEnc,
             byte[] descriptionEnc,
-            byte[] dedupKey) {}
+            byte[] dedupKey,
+            Long merchantId,
+            Long categoryId,
+            String categorySource) {}
+
+    /** The AEAD context of a transaction's encrypted text: binds it to its row and field. */
+    public static String textContext(byte[] dedupKey, String field) {
+        return "transaction:" + HexFormat.of().formatHex(dedupKey) + ":" + field;
+    }
 
     private final JdbcTemplate jdbc;
 
@@ -53,8 +61,9 @@ public class Transactions {
     private int[][] batchInsert(long householdId, long batchId, List<NewTransaction> rows) {
         return jdbc.batchUpdate("""
                 insert into transaction (household_id, account_id, import_batch_id, booking_date, amount_minor,
-                                         currency, counterparty_key, raw_key, counterparty_enc, description_enc, dedup_key)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                         currency, counterparty_key, raw_key, counterparty_enc, description_enc, dedup_key,
+                                         merchant_id, category_id, category_source)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (dedup_key) do nothing""",
                 rows, 500, (ps, r) -> {
                     ps.setLong(1, householdId);
@@ -68,6 +77,9 @@ public class Transactions {
                     ps.setBytes(9, r.counterpartyEnc());
                     ps.setBytes(10, r.descriptionEnc());
                     ps.setBytes(11, r.dedupKey());
+                    ps.setObject(12, r.merchantId(), java.sql.Types.BIGINT);
+                    ps.setObject(13, r.categoryId(), java.sql.Types.BIGINT);
+                    ps.setString(14, r.categorySource());
                 });
     }
 
