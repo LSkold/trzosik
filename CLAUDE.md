@@ -321,25 +321,40 @@ Minimalist: a white base with navy ink, light blue surfaces, and pink accents. R
 
 ### Logo
 
-A drawstring money pouch with a coin bearing a "T". The source files are in `brand/`:
-- `trzosik-mark.svg`
-- `trzosik-mark-bold.svg`
-- `trzosik-app-icon.svg`: white pouch on a navy rounded square, used for the PWA icons and `apple-touch-icon`.
-- `trzosik-lockup.svg`: the mark plus "trzosik" in Nunito 800. Convert the text to outlines before using it as an asset.
+A drawstring money pouch with a ruffled top, a light tie and a coin bearing a "T", with soft shading (a lit gradient, a shadow along the right and bottom, a faint highlight; redrawn 2026-12-02 from Łukasz's refreshed logo, in our palette: navy pouch, `--bar-muted` tie and coin ring, `--tint` T). The source files are in `brand/`:
+- `trzosik-mark.svg`: navy pouch for light backgrounds.
+- `trzosik-mark-bold.svg`: the same with thicker coin strokes, for small sizes (header, favicon).
+- `trzosik-app-icon.svg`: light blue pouch with a navy "T" coin on a full-bleed navy square, used for the PWA icons and `apple-touch-icon` (PNGs rendered from it).
+- `trzosik-lockup.svg`: the mark plus "trzosik" in Nunito 800, already converted to outlines, with the dot of the "i" in `--accent` pink.
+- `trzosik-wordmark.svg`: just "trzosik" (Nunito 800, outlined, pink "i" dot), used inline in the header.
 
-Mark (viewBox `0 0 240 250`) for inline use:
+Mark (viewBox `0 0 240 250`, bold variant) for inline use; give the gradient and clip ids a unique prefix per page:
 
 ```svg
 <svg viewBox="0 0 240 250" aria-hidden="true">
-  <path fill="#072D59" d="M66 18C79 14 94 22 120 21C146 22 161 14 174 18C183 21 183 31 178 39C173 47 164 55 155 64C176 76 196 94 207 116C224 149 220 181 198 204C180 222 153 231 120 231C87 231 60 222 42 204C20 181 16 149 33 116C44 94 64 76 85 64C76 55 67 47 62 39C57 31 57 21 66 18Z"/>
-  <path d="M77 66C96 64 144 64 163 66" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="9"/>
-  <circle cx="120" cy="151" r="52.5" fill="#FFFFFF"/>
-  <circle cx="120" cy="151" r="38" fill="none" stroke="#072D59" stroke-width="9"/>
-  <path d="M103 135H137M120 135V169" fill="none" stroke="#072D59" stroke-linecap="round" stroke-width="9"/>
+  <defs>
+    <linearGradient id="tz-body-r" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="#123F73"/><stop offset="1" stop-color="#051F3F"/></linearGradient>
+    <linearGradient id="tz-body-b" x1="0.2" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#11427A"/><stop offset="1" stop-color="#072D59"/></linearGradient>
+    <linearGradient id="tz-body-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B5D2EA"/><stop offset="1" stop-color="#7EA5C8"/></linearGradient>
+    <radialGradient id="tz-body-h"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <clipPath id="tz-body-cb"><path d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/></clipPath>
+    <clipPath id="tz-body-cr"><path d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/></clipPath>
+  </defs>
+  <path fill="#2A5A8C" d="M86 66C82 50 74 34 76 24C98 32 140 30 162 16C168 30 160 50 154 66Z"/>
+  <path fill="url(#tz-body-r)" d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/>
+  <g clip-path="url(#tz-body-cr)"><path fill="#051F3F" opacity="0.55" d="M134 80C138 56 146 34 168 10L200 10L200 80Z"/></g>
+  <path fill="#03162D" d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/>
+  <g clip-path="url(#tz-body-cb)">
+    <ellipse cx="108" cy="150" rx="104" ry="80" fill="url(#tz-body-b)"/>
+    <ellipse cx="68" cy="130" rx="26" ry="44" transform="rotate(35 68 130)" fill="url(#tz-body-h)"/>
+  </g>
+  <rect x="80" y="68" width="80" height="16" rx="8" fill="url(#tz-body-t)"/>
+  <circle cx="120" cy="164" r="43" fill="#03162D" opacity="0.45"/><circle cx="120" cy="164" r="47" fill="none" stroke="#8FB3D1" stroke-width="11"/>
+  <path fill="none" stroke="#DBF2FC" stroke-linecap="round" stroke-width="13" d="M100 144H140M120 144V186"/>
 </svg>
 ```
 
-In the header: the mark at 30px plus "trzosik" in lowercase, Nunito 800, 21px, letter-spacing −0.5px.
+In the header: the mark at 30px plus the wordmark sized as Nunito 800 at 21px with letter-spacing −0.5px (64 × 15.6px). The pink dot on the "i" is part of the brand (Łukasz liked it, 2026-12-02).
 
 ### Name
 

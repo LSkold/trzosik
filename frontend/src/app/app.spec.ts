@@ -19,7 +19,8 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.brand')?.textContent).toContain('trzosik');
+    expect(el.querySelector('.brand')?.getAttribute('aria-label')).toBe('Trzosik – pilnuje Waszej kasy');
+    expect(el.querySelector('.brand svg.wordmark')).not.toBeNull();
     expect(el.querySelector('nav.tabs')).toBeNull();
 
     const http = TestBed.inject(HttpTestingController);
