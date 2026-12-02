@@ -21,7 +21,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
-- [ ] **Milestone 3: Wydatki** ← in progress: categories, merchants and deterministic categorization with the "Przypisz" screen (3a) and the month summary API with basic internal transfers (3b) done; next the screen (3c)
+- [ ] **Milestone 3: Wydatki** ← in progress: categorization with the "Przypisz" screen (3a), the month summary API with basic internal transfers (3b) and the Wydatki screen (3c: what's left, the fact, category bars, a category's transactions, marking transfers, month switcher, person filter) done; check it on both iPhones. The subscriptions teaser card waits for milestone 5
 - [ ] Milestones 4–6 (see §12)
 
 ---

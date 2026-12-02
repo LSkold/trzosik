@@ -1,0 +1,54 @@
+.back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-2);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+h1 {
+  margin-bottom: 2px;
+}
+
+.list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.tx {
+  margin-bottom: 8px;
+}
+
+.tx .row {
+  margin-bottom: 2px;
+}
+
+.mark {
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mark:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.note {
+  margin: 8px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  font-weight: 700;
+}

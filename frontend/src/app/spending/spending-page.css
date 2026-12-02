@@ -1,0 +1,237 @@
+.card p {
+  margin: 0;
+}
+
+.big {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.caption {
+  display: block;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Month switcher: ‹ Listopad › */
+.bar-top {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 12px;
+}
+
+.month {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pill {
+  min-width: 132px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 800;
+  text-align: center;
+}
+
+.arrow {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.arrow svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+
+.arrow:disabled {
+  color: var(--tint);
+  cursor: default;
+}
+
+/* Razem · Łukasz · … */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--tint);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.chip.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.arrow:focus-visible,
+.chip:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* What's left */
+.hero {
+  text-align: center;
+}
+
+.left {
+  margin: 2px 0 12px !important;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.left.positive {
+  color: var(--positive);
+}
+
+.split {
+  display: flex;
+  justify-content: space-around;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.split .amount {
+  font-size: 15px;
+}
+
+.track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--tint);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink);
+}
+
+.fact {
+  margin: 0 0 4px;
+  color: var(--warning);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.section {
+  font-size: 16px;
+  font-weight: 800;
+  margin: 18px 0 8px;
+}
+
+/* Na co poszło */
+.bars {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+}
+
+.bar-row {
+  display: block;
+  min-height: 44px;
+  padding: 8px 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.bar-track {
+  display: block;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  background: var(--bar-muted);
+}
+
+.bar.top {
+  background: var(--ink);
+}
+
+.primary.link,
+.secondary.link {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  text-decoration: none;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.secondary.link {
+  border: 1.5px solid var(--tint);
+  background: var(--bg);
+}
+
+.quiet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  color: var(--text-2);
+  font-weight: 700;
+}
