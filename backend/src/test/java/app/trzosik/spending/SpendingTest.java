@@ -251,8 +251,9 @@ class SpendingTest extends IntegrationTest {
 
         importFile(jan, "two-months.csv");
         long transfer = transactionId(-100_000);
+        // Marked by hand: the texts stay, so undoing a wrong tap loses nothing.
         jan.put("/api/transactions/" + transfer + "/internal", Map.of("internal", true));
-        assertThat(jdbc.queryForObject("select description_enc is null from transaction where id = ?",
+        assertThat(jdbc.queryForObject("select description_enc is not null from transaction where id = ?",
                 Boolean.class, transfer)).isTrue();
     }
 

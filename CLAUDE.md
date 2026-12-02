@@ -21,7 +21,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
-- [ ] **Milestone 3: Wydatki** ← in progress: categories, merchants and deterministic categorization with the "Przypisz" screen (3a) and the month summary API with basic internal transfers (3b) done; next the screen (3c)
+- [ ] **Milestone 3: Wydatki** ← in progress: categorization with the "Przypisz" screen (3a), the month summary API with basic internal transfers (3b) and the Wydatki screen (3c: what's left, the fact, category bars, a category's transactions, marking transfers, month switcher, person filter) done; check it on both iPhones. The subscriptions teaser card waits for milestone 5
 - [ ] Milestones 4–6 (see §12)
 
 ---
@@ -74,13 +74,13 @@ The order goes from the big picture to growing what's left over:
 2. **Subscriptions (Subskrypcje):** everything we pay for regularly, with a calendar event before each renewal. Instalments and the mortgage are covered here too.
 3. **Savings (Oszczędności):** whether spare money could earn more.
 
-Bottom nav, three tabs: **Wydatki · Subskrypcje · Oszczędności**.
+Bottom nav, three tabs: **Wydatki · Subskrypcje · Oszczędności**, each a big icon (wallet, calendar with a repeat arrow, sprout) with a small label under it; the active tab's icon is `--attention` pink.
 
 ### 4.1 Spending screen
 
 - **Hero number:** what's left this month, e.g. `+1 000 zł` (green `--positive` when positive). It's not spending alone.
 - Under it, smaller: income (*Wpływy*) and spending (*Wydatki*) for the month, plus a thin bar showing the % of income used ("Wydane 83% wpływów").
-- One computed-fact line at most, e.g. "Zakupy online +12% względem października". Use `--warning` for an increase.
+- One computed-fact line at most, e.g. "Zakupy online +12% względem października". Use `--warning` for an increase, with an arrow-up icon before the text.
 - **Na co poszło:** top categories as simple horizontal bars. The biggest is navy; the rest are muted blue.
 - A subscriptions teaser card: monthly total, one fact, and a CTA to the Subscriptions tab.
 - A month switcher pill in the header ("Listopad").
@@ -200,7 +200,7 @@ All money is stored as `amount_minor BIGINT` (grosze) plus a `currency CHAR(3)`.
 | `push_subscription` | id, user_id, endpoint, keys_enc |
 
 **Principles:**
-- Raw counterparty names and descriptions are kept encrypted **only while the transaction is "Bez kategorii"**; once a category is known (the household's choice, the dictionary or money in = Wpływy) they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3. A transfer between our own accounts keeps no texts either (nothing needs them).
+- Raw counterparty names and descriptions are kept encrypted **only while the transaction is "Bez kategorii"**; once a category is known (the household's choice, the dictionary or money in = Wpływy) they are deleted and the app shows the merchant name. Until then the "Przypisz" screen shows the latest description to help choose. Decided 2026-12-01, made concrete in milestone 3. A transfer found by account number keeps no texts either (nothing needs them); one marked by hand keeps them, so undoing a wrong tap gives "Przypisz" its description back.
 - Merchants with `is_sensitive = true` (e.g. pharmacy, doctor) are shown only as their category, never by name, in notifications.
 - `monthly_total` and `finding` are derived and can always be rebuilt from transactions.
 
@@ -318,7 +318,7 @@ Minimalist: a white base with navy ink, light blue surfaces, and pink accents. R
 
 **Meaning of the colors:**
 - **Pink means "act" or "look here"**, never "loss" or "bad".
-- Increases use `--warning`.
+- Increases use `--warning` (the Wydatki fact: `--warning` text with an arrow-up icon).
 - Green is only for the positive "what's left" number.
 
 ### Type
