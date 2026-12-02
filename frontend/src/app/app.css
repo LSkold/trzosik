@@ -37,15 +37,15 @@
   height: 22px;
 }
 
-.brand svg {
+.brand .mark {
   width: 30px;
   height: 30px;
 }
 
-.brand span {
-  font-size: 21px;
-  font-weight: 800;
-  letter-spacing: -0.5px;
+/* "trzosik" outlined from Nunito 800 at 21px (-0.5px tracking), pink dot on the "i". */
+.brand .wordmark {
+  width: 64px;
+  height: 15.6px;
 }
 
 main {

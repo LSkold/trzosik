@@ -324,9 +324,9 @@ Minimalist: a white base with navy ink, light blue surfaces, and pink accents. R
 A drawstring money pouch with a ruffled top, a light tie and a coin bearing a "T", with soft shading (a lit gradient, a shadow along the right and bottom, a faint highlight; redrawn 2026-12-02 from Łukasz's refreshed logo, in our palette: navy pouch, `--bar-muted` tie and coin ring, `--tint` T). The source files are in `brand/`:
 - `trzosik-mark.svg`: navy pouch for light backgrounds.
 - `trzosik-mark-bold.svg`: the same with thicker coin strokes, for small sizes (header, favicon).
-- `trzosik-mark-heart.svg`: optional variant with a leaf and a pink heart badge; not used in the app yet.
 - `trzosik-app-icon.svg`: light blue pouch with a navy "T" coin on a full-bleed navy square, used for the PWA icons and `apple-touch-icon` (PNGs rendered from it).
 - `trzosik-lockup.svg`: the mark plus "trzosik" in Nunito 800, already converted to outlines, with the dot of the "i" in `--accent` pink.
+- `trzosik-wordmark.svg`: just "trzosik" (Nunito 800, outlined, pink "i" dot), used inline in the header.
 
 Mark (viewBox `0 0 240 250`, bold variant) for inline use; give the gradient and clip ids a unique prefix per page:
 
@@ -354,7 +354,7 @@ Mark (viewBox `0 0 240 250`, bold variant) for inline use; give the gradient and
 </svg>
 ```
 
-In the header: the mark at 30px plus "trzosik" in lowercase, Nunito 800, 21px, letter-spacing −0.5px.
+In the header: the mark at 30px plus the wordmark sized as Nunito 800 at 21px with letter-spacing −0.5px (64 × 15.6px). The pink dot on the "i" is part of the brand (Łukasz liked it, 2026-12-02).
 
 ### Name
 
