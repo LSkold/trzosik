@@ -151,12 +151,27 @@ a:focus-visible {
   background: var(--ink);
 }
 
+/* An increase vs last month: --warning, with an arrow-up icon (CLAUDE.md §4.1). */
 .fact {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   margin: 0 0 4px;
   color: var(--warning);
   font-size: 14px;
   font-weight: 700;
-  text-align: center;
+}
+
+.fact svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .section {
@@ -230,6 +245,12 @@ a:focus-visible {
 .secondary.link {
   border: 1.5px solid var(--tint);
   background: var(--bg);
+}
+
+/* "Bez kategorii" has spending this month: look here. */
+.secondary.link.attention {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .quiet {

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { TransactionsPage } from './transactions-page';
 import { MonthTransaction } from './spending.service';
@@ -115,5 +115,40 @@ describe('TransactionsPage', () => {
   it('says when the list is cut short', async () => {
     const { el } = await open({ month: '2026-11', category: '14' }, ROWS, 620);
     expect(text(el)).toContain('Pokazuję 2 najnowszych z 620');
+  });
+
+  it('steps one calendar month back, keeping the rest of the query', async () => {
+    const { el } = await open({ month: '2026-01', internal: 'true' }, []);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Poprzedni miesiąc"]')!.click();
+    expect(navigate.mock.calls[0][1]).toMatchObject({
+      queryParams: { month: '2025-12' },
+      queryParamsHandling: 'merge',
+    });
+  });
+
+  it('still lists the rows when the category names fail to load', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { queryParamMap: of(convertToParamMap({ month: '2026-11', category: '14' })) },
+        },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(TransactionsPage);
+    fixture.detectChanges();
+    await settle();
+    http.expectOne('/api/categories').flush({}, { status: 500, statusText: 'Error' });
+    http.expectOne((r) => r.url === '/api/spending/transactions').flush({ total: 2, rows: ROWS });
+    await settle();
+    fixture.detectChanges();
+    const t = text(fixture.nativeElement);
+    expect(t).toContain('Transakcje');
+    expect(t).toContain('Jan Testowy');
   });
 });

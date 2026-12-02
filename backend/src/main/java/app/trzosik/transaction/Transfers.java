@@ -46,14 +46,16 @@ public class Transfers {
         return marked;
     }
 
-    /** Someone says this is (or is not) a transfer between our accounts. */
+    /**
+     * Someone says this is (or is not) a transfer between our accounts. The
+     * raw texts stay: one tap can be a mistake, and an undo must give
+     * "Przypisz" its description back.
+     */
     public void setInternal(long householdId, long transactionId, boolean internal) {
         int updated = jdbc.update("""
-                update transaction set is_internal = ?, internal_source = 'USER',
-                       counterparty_enc = case when ? then null else counterparty_enc end,
-                       description_enc = case when ? then null else description_enc end
+                update transaction set is_internal = ?, internal_source = 'USER'
                  where id = ? and household_id = ?""",
-                internal, internal, internal, transactionId, householdId);
+                internal, transactionId, householdId);
         if (updated == 0) {
             throw new NotFound();
         }

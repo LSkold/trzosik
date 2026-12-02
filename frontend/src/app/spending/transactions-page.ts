@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../auth/auth';
 import { CategoryService } from '../category/category.service';
 import { formatDate, formatMoney } from '../shared/money';
@@ -34,7 +34,16 @@ import {
       >‹ Wydatki</a
     >
     <h1>{{ title() }}</h1>
-    <p class="hint">{{ monthLabel() }}</p>
+    <!-- Its own month switcher: a month whose rows are all transfers isn't in the summary's list. -->
+    <div class="month small" role="group" aria-label="Miesiąc">
+      <button type="button" class="arrow" (click)="step(-1)" aria-label="Poprzedni miesiąc">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <span class="pill" aria-live="polite">{{ monthLabel() }}</span>
+      <button type="button" class="arrow" (click)="step(1)" aria-label="Następny miesiąc">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    </div>
     @if (internal()) {
       <p class="hint">
         Przelewy między naszymi kontami nie liczą się ani do wpływów, ani do wydatków.
@@ -85,6 +94,7 @@ export class TransactionsPage implements OnInit {
   private readonly service = inject(SpendingService);
   private readonly categoriesService = inject(CategoryService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly month = signal('');
@@ -136,9 +146,10 @@ export class TransactionsPage implements OnInit {
           owner: this.owner(),
           internal: this.internal(),
         }),
+        // Only for the title: if it fails, the rows still show under "Transakcje".
         this.internal() || this.category() == null
           ? Promise.resolve([])
-          : this.categoriesService.categories(),
+          : this.categoriesService.categories().catch(() => []),
       ]);
       this.rows.set(page.rows);
       this.total.set(page.total);
@@ -149,6 +160,18 @@ export class TransactionsPage implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** One calendar month back or forward, keeping category, person and list. */
+  protected step(delta: number): void {
+    const [y, m] = this.month().split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    const month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    void this.router.navigate([], {
+      queryParams: { month },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   /** Marks or unmarks the row; it then belongs to the other list, so it leaves this one. */
@@ -185,7 +208,13 @@ export class TransactionsPage implements OnInit {
   }
 }
 
+/** This month in Warsaw, the same "this month" as the backend's summary. */
 function currentMonth(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Warsaw',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)!.value;
+  return `${get('year')}-${get('month')}`;
 }

@@ -43,7 +43,7 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
           <button
             type="button"
             class="arrow"
-            [disabled]="!older()"
+            [disabled]="!older() || loading()"
             (click)="go(older())"
             aria-label="Poprzedni miesiąc"
           >
@@ -53,7 +53,7 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
           <button
             type="button"
             class="arrow"
-            [disabled]="!newer()"
+            [disabled]="!newer() || loading()"
             (click)="go(newer())"
             aria-label="Następny miesiąc"
           >
@@ -133,7 +133,10 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
 
         @if (s.fact; as f) {
           <p class="fact">
-            {{ f.name }} +{{ f.percent }}% względem {{ genitive(f.previousMonth) }}
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />
+            </svg>
+            <span>{{ f.name }} +{{ f.percent }}% względem {{ genitive(f.previousMonth) }}</span>
           </p>
         }
 
@@ -167,9 +170,10 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
           </ul>
         }
 
-        @if (hasUncategorized()) {
-          <a class="secondary link" routerLink="/przypisz">Przypisz kategorie</a>
-        }
+        <!-- Always there: "Przypisz" covers the whole household and every month. -->
+        <a class="secondary link" [class.attention]="hasUncategorized()" routerLink="/przypisz"
+          >Przypisz kategorie</a
+        >
         <a
           class="quiet"
           routerLink="/wydatki/lista"
