@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { SpendingPage } from './spending-page';
-import { Summary, monthGenitive, monthName } from './spending.service';
+import { Summary, monthGenitive, monthName, parseId, parseMonth } from './spending.service';
 
 const NOVEMBER: Summary = {
   month: '2026-11',
@@ -65,8 +65,8 @@ describe('SpendingPage', () => {
     expect(t).toContain('Listopad');
     expect(t).toContain('+2 665 zł');
     expect(el.querySelector('.left')!.classList).toContain('positive');
-    expect(t).toContain('Wpływy4 000 zł');
-    expect(t).toContain('Wydatki1 335 zł');
+    expect(t).toMatch(/Wpływy ?4 000 zł/);
+    expect(t).toMatch(/Wydatki ?1 335 zł/);
     expect(t).toContain('Wydane 33% wpływów');
   });
 
@@ -133,6 +133,51 @@ describe('SpendingPage', () => {
     expect(el.querySelector('.hero')).toBeNull();
   });
 
+  it('shows a few grosze left as 0 zł, not a green +0 zł', async () => {
+    const { el } = await open({ ...NOVEMBER, leftMinor: 40 });
+    expect(
+      el
+        .querySelector('.left')!
+        .textContent!.replace(/\u00a0/g, ' ')
+        .trim(),
+    ).toBe('0 zł');
+    expect(el.querySelector('.left')!.classList).not.toContain('positive');
+  });
+
+  it('draws no bar for a category whose refunds beat its payments', async () => {
+    const { el } = await open({
+      ...NOVEMBER,
+      categories: [
+        { id: 1, code: 'GROCERIES', name: 'Spożywcze', amountMinor: 25_000 },
+        { id: 8, code: 'CLOTHES', name: 'Ubrania', amountMinor: -5_000 },
+      ],
+    });
+    const bars = Array.from(el.querySelectorAll<HTMLElement>('.bar'));
+    expect(bars[1].classList).toContain('none');
+    expect(bars[1].style.width).toBe('0%');
+    expect(text(el)).toContain('−50 zł');
+  });
+
+  it('shows only the answer to the latest request', async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SpendingPage);
+    fixture.detectChanges();
+    await settle();
+    const first = http.expectOne((r) => r.url === '/api/spending/summary');
+    // A second load (e.g. a quick tap) before the first answer arrives.
+    void (fixture.componentInstance as unknown as { load(): Promise<void> }).load();
+    const second = http.expectOne((r) => r.url === '/api/spending/summary');
+    second.flush({ ...NOVEMBER, month: '2026-10' });
+    await settle();
+    first.flush(NOVEMBER);
+    await settle();
+    fixture.detectChanges();
+    expect(text(fixture.nativeElement)).toContain('Październik');
+  });
+
   it('offers a retry when loading fails', async () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -157,5 +202,16 @@ describe('month names', () => {
     expect(monthName('2026-11', 2026)).toBe('Listopad');
     expect(monthName('2025-12', 2026)).toBe('Grudzień 2025');
     expect(monthGenitive('2026-10')).toBe('października');
+  });
+
+  it('accepts only well-formed URL parameters', () => {
+    expect(parseMonth('2026-11')).toBe('2026-11');
+    expect(parseMonth('2026-13')).toBeNull();
+    expect(parseMonth('listopad')).toBeNull();
+    expect(parseMonth(null)).toBeNull();
+    expect(parseId('7')).toBe(7);
+    expect(parseId('0')).toBeNull();
+    expect(parseId('abc')).toBeNull();
+    expect(parseId('1e3')).toBeNull();
   });
 });

@@ -132,3 +132,15 @@ export function monthName(ym: string, currentYear?: number): string {
 export function monthGenitive(ym: string): string {
   return MONTHS_GEN[Number(ym.split('-')[1]) - 1];
 }
+
+/** A `month` query parameter: "2026-11", or null when missing or malformed. */
+export function parseMonth(value: string | null): string | null {
+  return value != null && /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : null;
+}
+
+/** An id query parameter (`owner`, `category`): a positive whole number, or null. */
+export function parseId(value: string | null): number | null {
+  if (value == null || !/^\d+$/.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}

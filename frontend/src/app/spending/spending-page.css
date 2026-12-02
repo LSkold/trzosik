@@ -212,6 +212,11 @@ a:focus-visible {
   background: var(--ink);
 }
 
+/* A net refund (or zero) has no bar at all. */
+.bar.none {
+  min-width: 0;
+}
+
 .primary.link,
 .secondary.link {
   display: flex;

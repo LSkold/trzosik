@@ -10,7 +10,14 @@ import {
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../auth/auth';
 import { formatZl } from '../shared/money';
-import { Summary, SpendingService, monthGenitive, monthName } from './spending.service';
+import {
+  Summary,
+  SpendingService,
+  monthGenitive,
+  monthName,
+  parseId,
+  parseMonth,
+} from './spending.service';
 
 const UNCATEGORIZED = 'UNCATEGORIZED';
 
@@ -86,10 +93,19 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
           <p class="hint">Zaimportuj wyciąg z banku, a pokażę, na co idą pieniądze.</p>
         </section>
         <a class="primary link" routerLink="/import">Zaimportuj wyciąg</a>
+        <!-- A household whose rows are all transfers must still reach them, to unmark a wrong one. -->
+        <a
+          class="quiet"
+          routerLink="/wydatki/lista"
+          [queryParams]="{ month: s.month, internal: true, owner: s.ownerUserId }"
+          >Przelewy między naszymi kontami</a
+        >
       } @else {
         <section class="card hero">
           <p class="caption">Zostało</p>
-          <p class="left amount" [class.positive]="s.leftMinor > 0">{{ left(s.leftMinor) }}</p>
+          <p class="left amount" [class.positive]="positive(s.leftMinor)">
+            {{ left(s.leftMinor) }}
+          </p>
           <div class="split">
             <p>
               <span class="caption">Wpływy</span>
@@ -141,6 +157,7 @@ const UNCATEGORIZED = 'UNCATEGORIZED';
                     <span
                       class="bar"
                       [class.top]="first"
+                      [class.none]="c.amountMinor <= 0"
                       [style.width.%]="share(c.amountMinor)"
                     ></span>
                   </span>
@@ -207,38 +224,45 @@ export class SpendingPage implements OnInit {
 
   ngOnInit(): void {
     const sub = this.route.queryParamMap.subscribe((q) => {
-      this.month0 = q.get('month');
-      const owner = q.get('owner');
-      this.owner0 = owner ? Number(owner) : null;
+      this.month0 = parseMonth(q.get('month'));
+      this.owner0 = parseId(q.get('owner'));
       void this.load();
     });
     this.destroyRef.onDestroy(() => sub.unsubscribe());
   }
 
+  /** Only the latest request may fill the page: quick taps must not show an older answer. */
+  private loadSeq = 0;
+
   protected async load(): Promise<void> {
+    const seq = ++this.loadSeq;
     this.loading.set(true);
     this.loadFailed.set(false);
     try {
-      this.summary.set(await this.service.summary(this.month0, this.owner0));
+      const summary = await this.service.summary(this.month0, this.owner0);
+      if (seq === this.loadSeq) this.summary.set(summary);
     } catch (e) {
-      this.error.set(errorMessage(e));
-      this.loadFailed.set(true);
+      if (seq === this.loadSeq) {
+        this.error.set(errorMessage(e));
+        this.loadFailed.set(true);
+      }
     } finally {
-      this.loading.set(false);
+      if (seq === this.loadSeq) this.loading.set(false);
     }
   }
 
+  /** Month and person come from the URL, not the shown summary, which may still be loading. */
   protected go(month: string | null): void {
     if (!month) return;
     void this.router.navigate([], {
-      queryParams: { month, owner: this.summary()?.ownerUserId ?? null },
+      queryParams: { month, owner: this.owner0 },
       replaceUrl: true,
     });
   }
 
   protected person(owner: number | null): void {
     void this.router.navigate([], {
-      queryParams: { month: this.summary()?.month ?? null, owner },
+      queryParams: { month: this.month0 ?? this.summary()?.month ?? null, owner },
       replaceUrl: true,
     });
   }
@@ -251,8 +275,13 @@ export class SpendingPage implements OnInit {
     return monthGenitive(ym);
   }
 
+  /** Rounded to whole złoty first, so the sign and colour match the shown number ("0 zł", not "+0 zł"). */
   protected left(minor: number): string {
-    return formatZl(minor, { decimals: false, sign: true });
+    return formatZl(wholeZl(minor), { decimals: false, sign: true });
+  }
+
+  protected positive(minor: number): boolean {
+    return wholeZl(minor) > 0;
   }
 
   protected zl(minor: number): string {
@@ -267,4 +296,9 @@ export class SpendingPage implements OnInit {
   protected share(minor: number): number {
     return Math.max(0, (minor / this.biggest()) * 100);
   }
+}
+
+/** Grosze rounded to whole złoty, half away from zero (as formatZl rounds). */
+function wholeZl(minor: number): number {
+  return Math.sign(minor) * Math.round(Math.abs(minor) / 100) * 100;
 }

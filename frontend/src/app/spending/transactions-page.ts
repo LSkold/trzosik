@@ -11,7 +11,13 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { errorMessage } from '../auth/auth';
 import { CategoryService } from '../category/category.service';
 import { formatDate, formatMoney } from '../shared/money';
-import { MonthTransaction, SpendingService, monthName } from './spending.service';
+import {
+  MonthTransaction,
+  SpendingService,
+  monthName,
+  parseId,
+  parseMonth,
+} from './spending.service';
 
 /**
  * The transactions behind a category bar, or the month's transfers between
@@ -58,7 +64,7 @@ import { MonthTransaction, SpendingService, monthName } from './spending.service
                 <span class="amount">{{ money(t) }}</span>
               </p>
               <p class="hint">{{ date(t.date) }} · {{ t.account }} ({{ t.owner }})</p>
-              <button type="button" class="mark" [disabled]="busy() === t.id" (click)="toggle(t)">
+              <button type="button" class="mark" [disabled]="busy().has(t.id)" (click)="toggle(t)">
                 {{
                   t.internal
                     ? 'To nie przelew między naszymi kontami'
@@ -93,7 +99,8 @@ export class TransactionsPage implements OnInit {
   protected readonly removed = signal(0);
   protected readonly loading = signal(true);
   protected readonly loadFailed = signal(false);
-  protected readonly busy = signal<number | null>(null);
+  /** Rows whose mark is being saved; each is its own request. */
+  protected readonly busy = signal<ReadonlySet<number>>(new Set());
   protected readonly error = signal('');
   protected readonly note = signal('');
 
@@ -106,11 +113,9 @@ export class TransactionsPage implements OnInit {
 
   ngOnInit(): void {
     const sub = this.route.queryParamMap.subscribe((q) => {
-      this.month.set(q.get('month') ?? currentMonth());
-      const category = q.get('category');
-      this.category.set(category ? Number(category) : null);
-      const owner = q.get('owner');
-      this.owner.set(owner ? Number(owner) : null);
+      this.month.set(parseMonth(q.get('month')) ?? currentMonth());
+      this.category.set(parseId(q.get('category')));
+      this.owner.set(parseId(q.get('owner')));
       this.internal.set(q.get('internal') === 'true');
       void this.load();
     });
@@ -148,7 +153,8 @@ export class TransactionsPage implements OnInit {
 
   /** Marks or unmarks the row; it then belongs to the other list, so it leaves this one. */
   protected async toggle(t: MonthTransaction): Promise<void> {
-    this.busy.set(t.id);
+    if (this.busy().has(t.id)) return;
+    this.busy.update((ids) => new Set(ids).add(t.id));
     this.error.set('');
     try {
       await this.service.setInternal(t.id, !t.internal);
@@ -162,7 +168,11 @@ export class TransactionsPage implements OnInit {
     } catch (e) {
       this.error.set(errorMessage(e));
     } finally {
-      this.busy.set(null);
+      this.busy.update((ids) => {
+        const next = new Set(ids);
+        next.delete(t.id);
+        return next;
+      });
     }
   }
 
