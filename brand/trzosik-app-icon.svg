@@ -3,12 +3,23 @@
   <defs><linearGradient id="tz-bg" x1="0" y1="0" x2="0.6" y2="1"><stop offset="0" stop-color="#0C3D73"/><stop offset="1" stop-color="#072D59"/></linearGradient></defs>
   <rect width="1024" height="1024" fill="url(#tz-bg)"/>
   <g transform="translate(512 512) scale(3.05) translate(-120 -128)">
-  <defs><linearGradient id="tz-ibody" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#B9D6EC"/><stop offset="1" stop-color="#8FB3D1"/></linearGradient></defs>
+  <defs>
+    <linearGradient id="tz-ibody-r" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="#CFE6F6"/><stop offset="1" stop-color="#8FB3D1"/></linearGradient>
+    <linearGradient id="tz-ibody-b" x1="0.2" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color="#D2E8F7"/><stop offset="1" stop-color="#A3C4E0"/></linearGradient>
+    <linearGradient id="tz-ibody-t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DBF2FC"/></linearGradient>
+    <radialGradient id="tz-ibody-h"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.6"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <clipPath id="tz-ibody-cb"><path d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/></clipPath>
+    <clipPath id="tz-ibody-cr"><path d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/></clipPath>
+  </defs>
   <path fill="#5F8DB8" d="M86 66C82 50 74 34 76 24C98 32 140 30 162 16C168 30 160 50 154 66Z"/>
-  <path fill="#B9D6EC" d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/>
-  <path fill="none" stroke="#8FB3D1" stroke-linecap="round" stroke-width="5" d="M138 40C146 47 150 55 151 64"/>
-  <path fill="url(#tz-ibody)" d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/>
-  <rect x="80" y="68" width="80" height="16" rx="8" fill="#EEF8FD"/>
+  <path fill="url(#tz-ibody-r)" d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/>
+  <g clip-path="url(#tz-ibody-cr)"><path fill="#8FB3D1" opacity="0.55" d="M134 80C138 56 146 34 168 10L200 10L200 80Z"/></g>
+  <path fill="#7299BF" d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/>
+  <g clip-path="url(#tz-ibody-cb)">
+    <ellipse cx="108" cy="150" rx="104" ry="80" fill="url(#tz-ibody-b)"/>
+    <ellipse cx="68" cy="130" rx="26" ry="44" transform="rotate(35 68 130)" fill="url(#tz-ibody-h)"/>
+  </g>
+  <rect x="80" y="68" width="80" height="16" rx="8" fill="url(#tz-ibody-t)"/>
   <circle cx="120" cy="164" r="50" fill="#072D59"/>
   <path fill="none" stroke="#DBF2FC" stroke-linecap="round" stroke-width="10" d="M100 144H140M120 144V186"/>
   </g>
