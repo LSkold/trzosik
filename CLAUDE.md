@@ -321,21 +321,25 @@ Minimalist: a white base with navy ink, light blue surfaces, and pink accents. R
 
 ### Logo
 
-A drawstring money pouch with a coin bearing a "T". The source files are in `brand/`:
-- `trzosik-mark.svg`
-- `trzosik-mark-bold.svg`
-- `trzosik-app-icon.svg`: white pouch on a navy rounded square, used for the PWA icons and `apple-touch-icon`.
-- `trzosik-lockup.svg`: the mark plus "trzosik" in Nunito 800. Convert the text to outlines before using it as an asset.
+A drawstring money pouch with a ruffled top, a light tie and a coin bearing a "T" (redrawn 2026-12-02 from Łukasz's refreshed logo, in our palette: navy pouch, `--bar-muted` tie and coin ring, `--tint` T). The source files are in `brand/`:
+- `trzosik-mark.svg`: navy pouch for light backgrounds.
+- `trzosik-mark-bold.svg`: the same with thicker coin strokes, for small sizes (header, favicon).
+- `trzosik-mark-heart.svg`: optional variant with a leaf and a pink heart badge; not used in the app yet.
+- `trzosik-app-icon.svg`: light blue pouch with a navy "T" coin on a full-bleed navy square, used for the PWA icons and `apple-touch-icon` (PNGs rendered from it).
+- `trzosik-lockup.svg`: the mark plus "trzosik" in Nunito 800, already converted to outlines, with the dot of the "i" in `--accent` pink.
 
-Mark (viewBox `0 0 240 250`) for inline use:
+Mark (viewBox `0 0 240 250`, bold variant) for inline use; give the gradient a unique id per page:
 
 ```svg
 <svg viewBox="0 0 240 250" aria-hidden="true">
-  <path fill="#072D59" d="M66 18C79 14 94 22 120 21C146 22 161 14 174 18C183 21 183 31 178 39C173 47 164 55 155 64C176 76 196 94 207 116C224 149 220 181 198 204C180 222 153 231 120 231C87 231 60 222 42 204C20 181 16 149 33 116C44 94 64 76 85 64C76 55 67 47 62 39C57 31 57 21 66 18Z"/>
-  <path d="M77 66C96 64 144 64 163 66" fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="9"/>
-  <circle cx="120" cy="151" r="52.5" fill="#FFFFFF"/>
-  <circle cx="120" cy="151" r="38" fill="none" stroke="#072D59" stroke-width="9"/>
-  <path d="M103 135H137M120 135V169" fill="none" stroke="#072D59" stroke-linecap="round" stroke-width="9"/>
+  <defs><linearGradient id="tz-body" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#0C3D73"/><stop offset="1" stop-color="#072D59"/></linearGradient></defs>
+  <path fill="#2A5A8C" d="M86 66C82 50 74 34 76 24C98 32 140 30 162 16C168 30 160 50 154 66Z"/>
+  <path fill="#072D59" d="M88 74C84 60 70 46 58 34C51 26 57 17 68 19C86 22 98 40 116 46C132 46 140 26 154 16C168 9 186 13 184 25C182 37 168 52 152 74Z"/>
+  <path fill="none" stroke="#2A5A8C" stroke-linecap="round" stroke-width="5" d="M138 40C146 47 150 55 151 64"/>
+  <path fill="url(#tz-body)" d="M94 80C58 94 22 128 22 172C22 214 62 238 120 238C178 238 218 214 218 172C218 128 182 94 146 80Z"/>
+  <rect x="80" y="68" width="80" height="16" rx="8" fill="#8FB3D1"/>
+  <circle cx="120" cy="164" r="47" fill="none" stroke="#8FB3D1" stroke-width="11"/>
+  <path fill="none" stroke="#DBF2FC" stroke-linecap="round" stroke-width="13" d="M100 144H140M120 144V186"/>
 </svg>
 ```
 
