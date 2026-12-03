@@ -21,7 +21,7 @@ This file is the single source of truth for the project. Claude Code reads it au
 - [x] Idea, name, logo, palette, first mockups
 - [ ] **Milestone 1: skeleton** ← in progress: app skeleton, compose, deploy pipeline and login with 2FA done; check "Add to Home Screen" on both iPhones
 - [ ] **Milestone 2: Millennium CSV import** ← in progress: accounts, transactions, preview/confirm import with dedup (header confirmed on a real export 2026-12-01)
-- [ ] **Milestone 3: Wydatki** ← in progress: categorization with the "Przypisz" screen (3a), the month summary API with basic internal transfers (3b) and the Wydatki screen (3c: what's left, the fact, category bars, a category's transactions, marking transfers, month switcher, person filter) done; check it on both iPhones. The subscriptions teaser card waits for milestone 5
+- [ ] **Milestone 3: Wydatki** ← in progress: categorization with the "Przypisz" screen (3a), the month summary API with basic internal transfers (3b) and the Wydatki screen (3c: what's left, the fact, category bars, a category's transactions, marking transfers, month switcher, person filter, category hint on "Przypisz", changing a category from the list) done; check it on both iPhones. The subscriptions teaser card waits for milestone 5
 - [ ] Milestones 4–6 (see §12)
 
 ---
@@ -85,6 +85,7 @@ Bottom nav, three tabs: **Wydatki · Subskrypcje · Oszczędności**, each a big
 - A subscriptions teaser card: monthly total, one fact, and a CTA to the Subscriptions tab.
 - A month switcher pill in the header ("Listopad").
 - Filter: whole household, or by person.
+- Tapping a category bar lists its transactions; tapping a payment there changes its category (for the whole merchant, §5).
 - Transfers between our own accounts **never** count as income or spending.
 
 ### 4.2 Subscriptions screen
@@ -155,6 +156,8 @@ Every transaction gets a merchant and a category by plain code, the same way eve
    2. the built-in dictionary of merchant patterns (e.g. `ZABKA`, `BIEDRONKA`, `LIDL` → Spożywcze; `ORLEN`, `BP` → Transport i paliwo), in code with tests (`category/Dictionary.java`). The longest matching pattern wins, then the one starting earlier in the name; a pattern under 6 letters must start the name. A chain match renames the merchant (all Żabka shops are one merchant); health places are marked sensitive;
    3. direction: money in → Wpływy, unless it is a refund (below);
    4. otherwise "Bez kategorii", shown on the screen for one-tap assignment (payments only; Wpływy can't be picked there).
+   On "Przypisz" one category is highlighted in navy as a **suggestion** (`category/Suggestions.java`), never applied by itself. First match wins: a dictionary pattern in the name, then in the latest description (same rules as above, so a short pattern must start the text); a keyword in the name or description (e.g. CZYNSZ → Dom i rachunki, RATA → Kredyt i raty, PRZEDSZKOLE → Dzieci); last, the household's choice for another merchant whose name starts with the same word (4+ letters, not a common word like "Sklep"; the most common choice wins). Decided 2026-12-03.
+   A category can be **changed later** by tapping a payment in a category's transaction list; like "Przypisz", the choice is the merchant's and applies to all its payments, past and future.
 3. A **refund** is money in from a merchant with a category from 1 or 2 that is no bigger than the biggest payment to that merchant. It lowers that category's spending and is not income. Bigger money in (e.g. a salary from a company that is also in the dictionary) is Wpływy. Decided 2026-12-02 after review.
 
 **Test fixtures:** synthetic only, hand-written to mimic the real format. **Never commit real statements**; see §8.

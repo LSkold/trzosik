@@ -216,7 +216,29 @@ final class Dictionary {
 
     /** The entry for a normalized name, if any (see the class comment for the rules). */
     static Optional<Match> match(MerchantName name) {
-        List<String> words = List.of(name.key().split(" "));
+        Entry best = best(List.of(name.key().split(" ")));
+        if (best == null) {
+            return Optional.empty();
+        }
+        if (!best.rename()) {
+            return Optional.of(new Match(best, name));
+        }
+        MerchantName canonical = MerchantName.normalize(best.name());
+        return Optional.of(new Match(best, new MerchantName(canonical.key(), best.name())));
+    }
+
+    /**
+     * Only a hint for "Przypisz" (never assigns): the category the same rules
+     * as {@link #match} pick in any list of words, such as a transaction's
+     * description ("ZAKUPY W BIEDRONKA 123" points to Spożywcze). A short
+     * pattern still has to start the text, so "COFFEE HOUSE" is not House.
+     */
+    static Optional<CategoryCode> categoryIn(List<String> words) {
+        return Optional.ofNullable(best(words)).map(Entry::category);
+    }
+
+    /** The longest matching pattern's entry, then the one starting earliest; null when none matches. */
+    private static Entry best(List<String> words) {
         Entry best = null;
         int bestLength = 0;
         int bestStart = Integer.MAX_VALUE;
@@ -233,14 +255,7 @@ final class Dictionary {
                 }
             }
         }
-        if (best == null) {
-            return Optional.empty();
-        }
-        if (!best.rename()) {
-            return Optional.of(new Match(best, name));
-        }
-        MerchantName canonical = MerchantName.normalize(best.name());
-        return Optional.of(new Match(best, new MerchantName(canonical.key(), best.name())));
+        return best;
     }
 
     /** Where the pattern starts in the name, or -1. */

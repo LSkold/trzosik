@@ -6,7 +6,12 @@ import app.trzosik.transaction.Transactions;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +32,8 @@ class Merchants {
     record Category(long id, String code, String name, String kind) {}
 
     /** A merchant waiting for a category: how many transactions, their total and the latest description. */
-    record Uncategorized(long id, String name, int count, long totalMinor, LocalDate lastDate, String example) {}
+    record Uncategorized(long id, String name, int count, long totalMinor, LocalDate lastDate, String example,
+                         Long suggestedCategoryId) {}
 
     /** One page of the list; {@code total} counts all such merchants, so the screen knows when more remain. */
     record UncategorizedList(int total, List<Uncategorized> merchants) {}
@@ -75,15 +81,46 @@ class Merchants {
                 (rs, i) -> new Row(rs.getLong(1), rs.getBytes(2), rs.getBytes(3), rs.getInt(4), rs.getLong(5),
                         rs.getDate(6).toLocalDate(), rs.getBytes(7), rs.getBytes(8)),
                 householdId, skipped, LIST_LIMIT);
+        // Decrypts every chosen merchant's name, so only once a merchant on this page needs it.
+        List<Map<String, Long>> choices = new ArrayList<>(1);
+        Supplier<Map<String, Long>> byFirstWord = () -> {
+            if (choices.isEmpty()) {
+                choices.add(choicesByFirstWord(householdId));
+            }
+            return choices.getFirst();
+        };
         List<Uncategorized> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             String example = r.exampleEnc() == null ? null
                     : new String(keys.decrypt(Accounts.dataKey(householdId), r.exampleEnc(),
                             Transactions.textContext(r.exampleDedup(), "description")), StandardCharsets.UTF_8);
-            out.add(new Uncategorized(r.id(), categorizer.name(householdId, r.nameKey(), r.nameEnc()), r.count(),
-                    r.total(), r.last(), example));
+            String name = categorizer.name(householdId, r.nameKey(), r.nameEnc());
+            out.add(new Uncategorized(r.id(), name, r.count(), r.total(), r.last(), example,
+                    Suggestions.suggest(name, example, byFirstWord).orElse(null)));
         }
         return new UncategorizedList(total == null ? 0 : total, out);
+    }
+
+    /**
+     * The household's choices by the first word of the merchant's name; when
+     * merchants sharing a first word got different categories, the most common
+     * one (then the lowest id) wins, so the hint is always the same.
+     */
+    private Map<String, Long> choicesByFirstWord(long householdId) {
+        Map<String, Map<Long, Integer>> counts = new HashMap<>();
+        jdbc.query("select name_key, name_enc, category_id from merchant where household_id = ? and category_id is not null",
+                rs -> {
+                    String first = Suggestions.firstWord(categorizer.name(householdId, rs.getBytes(1), rs.getBytes(2)));
+                    if (first != null) {
+                        counts.computeIfAbsent(first, k -> new TreeMap<>()).merge(rs.getLong(3), 1, Integer::sum);
+                    }
+                },
+                householdId);
+        Map<String, Long> out = new HashMap<>();
+        counts.forEach((word, byCategory) -> out.put(word, byCategory.entrySet().stream()
+                .max(Map.Entry.<Long, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder())))
+                .orElseThrow().getKey()));
+        return out;
     }
 
     /**
@@ -91,7 +128,9 @@ class Merchants {
      * all its payments at once, past and future, and to money in from it that
      * is a refund (no bigger than the biggest payment); other money in stays
      * Wpływy. The raw texts of those transactions are deleted (they were kept
-     * only until the category was known). Zdrowie marks the merchant sensitive.
+     * only until the category was known). Zdrowie marks the merchant sensitive;
+     * another choice leaves only the dictionary's view. A transfer marked by hand
+     * follows too, so it has the right category if it is unmarked later.
      * Returns how many transactions changed.
      */
     @Transactional
@@ -101,10 +140,17 @@ class Merchants {
         if (!kind.equals("SPENDING")) {
             throw new InvalidCategory();
         }
+        // Zdrowie marks the merchant sensitive; another choice (e.g. undoing a wrong tap) leaves only what the
+        // dictionary says, so a pharmacy stays sensitive whatever the household picks.
+        boolean sensitive = categoryId == CategoryCode.HEALTH.id || jdbc.query(
+                "select name_key, name_enc from merchant where id = ? and household_id = ?",
+                (rs, i) -> Dictionary.match(MerchantName.normalize(categorizer.name(householdId, rs.getBytes(1),
+                        rs.getBytes(2)))).map(m -> m.entry().sensitive()).orElse(false),
+                merchantId, householdId).stream().findFirst().orElse(false);
         int merchants = jdbc.update("""
-                update merchant set category_id = ?, is_sensitive = is_sensitive or ?
+                update merchant set category_id = ?, is_sensitive = ?
                  where id = ? and household_id = ?""",
-                categoryId, categoryId == CategoryCode.HEALTH.id, merchantId, householdId);
+                categoryId, sensitive, merchantId, householdId);
         if (merchants == 0) {
             throw new NotFound();
         }

@@ -122,6 +122,42 @@ class CategorizationTest extends IntegrationTest {
         assertThat(shop.get("totalMinor").asLong()).isEqualTo(-4520);
         assertThat(shop.get("lastDate").asText()).isEqualTo("2026-10-30");
         assertThat(shop.get("example").asText()).startsWith("SKLEP ŻÓŁTY ŚLĄSK");
+        assertThat(shop.get("suggestedCategoryId").isNull()).as("nothing fits, so no hint").isTrue();
+    }
+
+    @Test
+    void suggestsACategoryAndLearnsFromChoicesChangedLater() throws Exception {
+        Browser jan = member("Dom Testowy", "jan@example.test");
+        importFile(jan, "hints.csv");
+        long service = merchantOf(-10000);
+
+        Map<Long, JsonNode> byAmount = new HashMap<>();
+        uncategorized(jan).forEach(m -> byAmount.put(m.get("totalMinor").asLong(), m));
+        assertThat(byAmount).containsOnlyKeys(-15000L, -10000L, -5000L);
+        assertThat(byAmount.get(-5000L).get("suggestedCategoryId").asLong()).as("CZYNSZ in the title")
+                .isEqualTo(CategoryCode.HOME.id);
+        assertThat(byAmount.get(-15000L).get("suggestedCategoryId").isNull()).isTrue();
+        assertThat(categoriesByAmount()).as("a hint is never applied by itself")
+                .containsEntry(-5000L, "UNCATEGORIZED/NONE");
+
+        jan.put("/api/merchants/" + service + "/category", Map.of("categoryId", CategoryCode.FUN.id));
+        assertThat(hintFor(jan, -15000)).as("same first word as a merchant we chose for").isEqualTo(CategoryCode.FUN.id);
+
+        // Changed after it was assigned (from the transactions list): all its payments follow.
+        Response changed = jan.put("/api/merchants/" + service + "/category", Map.of("categoryId", CategoryCode.HOME.id));
+        assertThat(changed.status()).isEqualTo(200);
+        assertThat(changed.body().get("updated").asInt()).isEqualTo(1);
+        assertThat(categoriesByAmount()).containsEntry(-10000L, "HOME/USER");
+        assertThat(hintFor(jan, -15000)).isEqualTo(CategoryCode.HOME.id);
+    }
+
+    long hintFor(Browser b, long totalMinor) throws Exception {
+        for (JsonNode m : uncategorized(b)) {
+            if (m.get("totalMinor").asLong() == totalMinor) {
+                return m.get("suggestedCategoryId").asLong();
+            }
+        }
+        throw new AssertionError("no merchant with " + totalMinor);
     }
 
     @Test
@@ -177,6 +213,14 @@ class CategorizationTest extends IntegrationTest {
 
         jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.HEALTH.id));
         assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, shop)).isTrue();
+
+        // A wrong tap undone from the list: no longer sensitive. A pharmacy stays sensitive whatever is picked.
+        jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.GROCERIES.id));
+        assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, shop)).isFalse();
+        long pharmacy = merchantOf(-9999);
+        jan.put("/api/merchants/" + pharmacy + "/category", Map.of("categoryId", CategoryCode.OTHER.id));
+        assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, pharmacy))
+                .isTrue();
     }
 
     @Test

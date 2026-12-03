@@ -19,6 +19,7 @@ const MERCHANTS: UncategorizedMerchant[] = [
     totalMinor: -12345,
     lastDate: '2026-11-04',
     example: 'SKLEP TESTOWY TESTOWO',
+    suggestedCategoryId: 1,
   },
   {
     id: 8,
@@ -27,6 +28,7 @@ const MERCHANTS: UncategorizedMerchant[] = [
     totalMinor: -30000,
     lastDate: '2026-11-03',
     example: null,
+    suggestedCategoryId: null,
   },
 ];
 
@@ -66,6 +68,13 @@ describe('AssignPage', () => {
     expect(labels).toContain('Spożywcze');
     expect(labels).not.toContain('Wpływy');
     expect(labels).not.toContain('Bez kategorii');
+    // The suggestion is lit in navy, never applied by itself.
+    const lit = el.querySelectorAll<HTMLButtonElement>('button.chip.suggested');
+    expect(lit.length).toBe(1);
+    expect(lit[0].textContent!.trim()).toBe('Spożywcze');
+    expect(lit[0].getAttribute('aria-label')).toBe('Spożywcze (podpowiedź)');
+    expect(el.textContent).toContain('Podpowiedź: Spożywcze');
+    http.expectNone('/api/merchants/7/category');
 
     buttons(el)
       .find((b) => b.textContent?.includes('Spożywcze'))!
