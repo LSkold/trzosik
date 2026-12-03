@@ -82,9 +82,11 @@ import {
                     <span class="amount">{{ money(t) }}</span>
                   </span>
                   <span class="hint"
-                    >{{ date(t.date) }} · {{ t.account }} ({{ t.owner }}) ·
-                    <span class="current">{{ categoryOf(t) }}</span></span
-                  >
+                    >{{ date(t.date) }} · {{ t.account }} ({{ t.owner }})
+                    @if (categoryOf(t); as name) {
+                      · <span class="current">{{ name }}</span>
+                    }
+                  </span>
                 </button>
                 @if (open() === t.id) {
                   <div class="picker" [id]="'cat-' + t.id">
@@ -255,8 +257,9 @@ export class TransactionsPage implements OnInit {
         this.total.set(page.total);
         this.removed.set(0);
       } catch {
-        // Saved anyway: show the merchant's payments under their new category, here or gone.
-        const moved = (r: MonthTransaction) => r.merchantId === t.merchantId && this.changeable(r);
+        // Saved anyway: the merchant's rows that had this category (payments and refunds) now have the new one.
+        const moved = (r: MonthTransaction) =>
+          r.merchantId === t.merchantId && !r.internal && r.categoryId === t.categoryId;
         const leaving = this.category() != null ? this.rows().filter(moved).length : 0;
         this.rows.update((rows) =>
           this.category() != null

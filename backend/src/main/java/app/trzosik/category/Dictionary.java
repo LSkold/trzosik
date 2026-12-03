@@ -244,24 +244,25 @@ final class Dictionary {
     }
 
     /**
-     * Only a hint for "Przypisz" (never assigns): the category of the longest
-     * pattern found anywhere in these words, ignoring the must-start rule for
-     * short patterns, so "PLATNOSC LIDL" or a description "ZAKUPY W LIDL" point to Spożywcze.
+     * Only a hint for "Przypisz" (never assigns): the category the same rules
+     * as {@link #match} pick in any list of words, such as a transaction's
+     * description ("ZAKUPY W BIEDRONKA 123" points to Spożywcze). A short
+     * pattern still has to start the text, so "COFFEE HOUSE" is not House.
      */
-    static Optional<CategoryCode> categoryAnywhere(List<String> words) {
+    static Optional<CategoryCode> categoryIn(List<String> words) {
         CategoryCode best = null;
         int bestLength = 0;
+        int bestStart = Integer.MAX_VALUE;
         for (Entry e : ENTRIES) {
             for (List<String> pattern : e.patterns()) {
-                if (pattern.size() <= bestLength) {
+                int start = start(words, pattern);
+                if (start < 0) {
                     continue;
                 }
-                for (int i = 0; i + pattern.size() <= words.size(); i++) {
-                    if (words.subList(i, i + pattern.size()).equals(pattern)) {
-                        best = e.category();
-                        bestLength = pattern.size();
-                        break;
-                    }
+                if (pattern.size() > bestLength || (pattern.size() == bestLength && start < bestStart)) {
+                    best = e.category();
+                    bestLength = pattern.size();
+                    bestStart = start;
                 }
             }
         }

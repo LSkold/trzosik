@@ -16,10 +16,16 @@ class SuggestionsTest {
     }
 
     @Test
-    void aDictionaryPatternAnywhereInTheName() {
-        // "BP" must start a name to categorize by itself; as a hint it may be anywhere.
-        assertThat(suggest("Stacja Testowa BP", null)).isEqualTo(CategoryCode.TRANSPORT.id);
+    void aDictionaryPatternInTheName() {
         assertThat(suggest("Sklep Testowy Biedronka", null)).isEqualTo(CategoryCode.GROCERIES.id);
+        // A short pattern must start the text, as when categorizing: "House" here is not the shop.
+        assertThat(suggest("Coffee House Testowa", null)).isNull();
+        assertThat(suggest("Stacja Testowa BP", null)).isNull();
+    }
+
+    @Test
+    void theEarlierPatternWinsATie() {
+        assertThat(suggest("Jan Testowy", "GOOGLE PLAY")).isEqualTo(CategoryCode.SUBSCRIPTIONS.id);
     }
 
     @Test
@@ -27,8 +33,10 @@ class SuggestionsTest {
         Map<String, Long> chosen = Map.of("KOWALSKI", CategoryCode.HOME.id);
         assertThat(suggest("Kowalski Hydraulik", "NAPRAWA", chosen)).isEqualTo(CategoryCode.HOME.id);
         assertThat(suggest("Nowak Hydraulik", "NAPRAWA", chosen)).isNull();
-        // The name's own dictionary match comes first.
-        assertThat(suggest("Kowalski Orlen", null, chosen)).isEqualTo(CategoryCode.TRANSPORT.id);
+        // Last: the dictionary and keywords come first, since a first name links people only loosely.
+        assertThat(suggest("Kowalski Biedronka", null, chosen)).isEqualTo(CategoryCode.GROCERIES.id);
+        assertThat(suggest("Anna Nowak", "WIZYTA LEKARSKA", Map.of("ANNA", CategoryCode.KIDS.id)))
+                .isEqualTo(CategoryCode.HEALTH.id);
     }
 
     @Test
@@ -42,7 +50,8 @@ class SuggestionsTest {
 
     @Test
     void aDictionaryPatternInTheDescription() {
-        assertThat(suggest("Jan Testowy", "ZWROT ZA ZAKUPY LIDL 12.11")).isEqualTo(CategoryCode.GROCERIES.id);
+        assertThat(suggest("Jan Testowy", "ZWROT ZA ZAKUPY BIEDRONKA 12.11")).isEqualTo(CategoryCode.GROCERIES.id);
+        assertThat(suggest("Jan Testowy", "OPLATA PLUS ODSETKI")).as("short pattern mid-text").isNull();
     }
 
     @Test

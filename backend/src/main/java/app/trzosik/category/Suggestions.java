@@ -20,11 +20,13 @@ import java.util.Set;
  * rules, no AI, the same answer every time; it only suggests, the household
  * still taps. First match wins:
  * <ol>
- *   <li>a dictionary pattern anywhere in the merchant's name;</li>
+ *   <li>a dictionary pattern in the merchant's name (same rules as categorizing);</li>
+ *   <li>a dictionary pattern in the latest description;</li>
+ *   <li>a keyword in the name or description ("CZYNSZ" → Dom i rachunki, "RATA" → Kredyt i raty);</li>
  *   <li>the household's own choice for another merchant whose name starts with
- *       the same word (at least 4 letters, not a common one like "Sklep"), e.g. "Kowalski Hydraulik" after "Kowalski Serwis";</li>
- *   <li>a dictionary pattern anywhere in the latest description;</li>
- *   <li>a keyword in the name or description ("CZYNSZ" → Dom i rachunki, "RATA" → Kredyt i raty).</li>
+ *       the same word (at least 4 letters, not a common one like "Sklep"), e.g.
+ *       "Kowalski Hydraulik" after "Kowalski Serwis". Last, because a first name
+ *       ("Anna") is a weak link between two people.</li>
  * </ol>
  */
 final class Suggestions {
@@ -68,20 +70,11 @@ final class Suggestions {
     static Optional<Long> suggest(String name, String description, Map<String, Long> byFirstWord) {
         List<String> nameWords = words(name);
         List<String> descWords = words(description);
-        Optional<CategoryCode> fromName = Dictionary.categoryAnywhere(nameWords);
-        if (fromName.isPresent()) {
-            return Optional.of(fromName.get().id);
-        }
-        String first = firstWord(nameWords);
-        if (first != null) {
-            Long chosen = byFirstWord.get(first);
-            if (chosen != null) {
-                return Optional.of(chosen);
+        for (List<String> ws : List.of(nameWords, descWords)) {
+            Optional<CategoryCode> fromDictionary = Dictionary.categoryIn(ws);
+            if (fromDictionary.isPresent()) {
+                return Optional.of(fromDictionary.get().id);
             }
-        }
-        Optional<CategoryCode> fromDescription = Dictionary.categoryAnywhere(descWords);
-        if (fromDescription.isPresent()) {
-            return Optional.of(fromDescription.get().id);
         }
         for (List<String> ws : List.of(nameWords, descWords)) {
             for (String w : ws) {
@@ -90,6 +83,10 @@ final class Suggestions {
                     return Optional.of(c.id);
                 }
             }
+        }
+        String first = firstWord(nameWords);
+        if (first != null && byFirstWord.containsKey(first)) {
+            return Optional.of(byFirstWord.get(first));
         }
         return Optional.empty();
     }
