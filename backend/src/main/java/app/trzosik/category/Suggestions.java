@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The category "Przypisz" highlights for a merchant that has none yet. Plain
@@ -68,6 +69,11 @@ final class Suggestions {
      * @param byFirstWord the household's choices: first word of a chosen merchant's normalized name → category id
      */
     static Optional<Long> suggest(String name, String description, Map<String, Long> byFirstWord) {
+        return suggest(name, description, () -> byFirstWord);
+    }
+
+    /** As above, with the household's choices built only if a merchant gets that far. */
+    static Optional<Long> suggest(String name, String description, Supplier<Map<String, Long>> byFirstWord) {
         List<String> nameWords = words(name);
         List<String> descWords = words(description);
         for (List<String> ws : List.of(nameWords, descWords)) {
@@ -85,8 +91,8 @@ final class Suggestions {
             }
         }
         String first = firstWord(nameWords);
-        if (first != null && byFirstWord.containsKey(first)) {
-            return Optional.of(byFirstWord.get(first));
+        if (first != null) {
+            return Optional.ofNullable(byFirstWord.get().get(first));
         }
         return Optional.empty();
     }
@@ -104,7 +110,11 @@ final class Suggestions {
         return w.length() < MIN_FIRST_WORD || GENERIC.contains(w) ? null : w;
     }
 
-    /** Folded words, without the ones that hold a digit (numbers, dates, store codes). */
+    /**
+     * Folded words, without the ones that hold a digit (numbers, dates, store
+     * codes) and without the noise a merchant's name drops too ("PLATNOSC KARTA
+     * BP" starts with BP, as a name would).
+     */
     static List<String> words(String text) {
         List<String> out = new ArrayList<>();
         if (text == null) {
@@ -115,7 +125,7 @@ final class Suggestions {
                 continue;
             }
             for (String w : chunk.split("[^A-Z]+")) {
-                if (!w.isEmpty()) {
+                if (!w.isEmpty() && !MerchantName.NOISE.contains(w)) {
                     out.add(w);
                 }
             }

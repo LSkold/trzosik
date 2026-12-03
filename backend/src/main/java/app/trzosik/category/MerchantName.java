@@ -38,7 +38,7 @@ public record MerchantName(String key, String display) {
             "SARL", "AG", "AB", "OY", "SRO", "KFT");
 
     /** Words that say nothing about who was paid. */
-    private static final Set<String> NOISE = Set.of("WWW", "HTTP", "HTTPS", "PL", "COM", "EU", "NET", "ORG", "POL",
+    static final Set<String> NOISE = Set.of("WWW", "HTTP", "HTTPS", "PL", "COM", "EU", "NET", "ORG", "POL",
             "POLSKA", "POLAND", "PLATNOSC", "KARTA", "KARTY", "KARTE", "ZAKUP", "TRANSAKCJA", "BLIK", "PLN");
 
     /** Polish cities, dropped when they are not the first word (terminal names end with the city). */

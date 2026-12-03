@@ -52,6 +52,8 @@ class SuggestionsTest {
     void aDictionaryPatternInTheDescription() {
         assertThat(suggest("Jan Testowy", "ZWROT ZA ZAKUPY BIEDRONKA 12.11")).isEqualTo(CategoryCode.GROCERIES.id);
         assertThat(suggest("Jan Testowy", "OPLATA PLUS ODSETKI")).as("short pattern mid-text").isNull();
+        // Card and BLIK noise is skipped, as in a merchant's name, so a short pattern still starts the text.
+        assertThat(suggest("Jan Testowy", "PLATNOSC KARTA BP STACJA 12")).isEqualTo(CategoryCode.TRANSPORT.id);
     }
 
     @Test

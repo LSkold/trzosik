@@ -213,6 +213,14 @@ class CategorizationTest extends IntegrationTest {
 
         jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.HEALTH.id));
         assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, shop)).isTrue();
+
+        // A wrong tap undone from the list: no longer sensitive. A pharmacy stays sensitive whatever is picked.
+        jan.put("/api/merchants/" + shop + "/category", Map.of("categoryId", CategoryCode.GROCERIES.id));
+        assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, shop)).isFalse();
+        long pharmacy = merchantOf(-9999);
+        jan.put("/api/merchants/" + pharmacy + "/category", Map.of("categoryId", CategoryCode.OTHER.id));
+        assertThat(jdbc.queryForObject("select is_sensitive from merchant where id = ?", Boolean.class, pharmacy))
+                .isTrue();
     }
 
     @Test

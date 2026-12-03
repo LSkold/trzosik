@@ -216,23 +216,7 @@ final class Dictionary {
 
     /** The entry for a normalized name, if any (see the class comment for the rules). */
     static Optional<Match> match(MerchantName name) {
-        List<String> words = List.of(name.key().split(" "));
-        Entry best = null;
-        int bestLength = 0;
-        int bestStart = Integer.MAX_VALUE;
-        for (Entry e : ENTRIES) {
-            for (List<String> pattern : e.patterns()) {
-                int start = start(words, pattern);
-                if (start < 0) {
-                    continue;
-                }
-                if (pattern.size() > bestLength || (pattern.size() == bestLength && start < bestStart)) {
-                    best = e;
-                    bestLength = pattern.size();
-                    bestStart = start;
-                }
-            }
-        }
+        Entry best = best(List.of(name.key().split(" ")));
         if (best == null) {
             return Optional.empty();
         }
@@ -250,7 +234,12 @@ final class Dictionary {
      * pattern still has to start the text, so "COFFEE HOUSE" is not House.
      */
     static Optional<CategoryCode> categoryIn(List<String> words) {
-        CategoryCode best = null;
+        return Optional.ofNullable(best(words)).map(Entry::category);
+    }
+
+    /** The longest matching pattern's entry, then the one starting earliest; null when none matches. */
+    private static Entry best(List<String> words) {
+        Entry best = null;
         int bestLength = 0;
         int bestStart = Integer.MAX_VALUE;
         for (Entry e : ENTRIES) {
@@ -260,13 +249,13 @@ final class Dictionary {
                     continue;
                 }
                 if (pattern.size() > bestLength || (pattern.size() == bestLength && start < bestStart)) {
-                    best = e.category();
+                    best = e;
                     bestLength = pattern.size();
                     bestStart = start;
                 }
             }
         }
-        return Optional.ofNullable(best);
+        return best;
     }
 
     /** Where the pattern starts in the name, or -1. */

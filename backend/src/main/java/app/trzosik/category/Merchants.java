@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -80,7 +81,14 @@ class Merchants {
                 (rs, i) -> new Row(rs.getLong(1), rs.getBytes(2), rs.getBytes(3), rs.getInt(4), rs.getLong(5),
                         rs.getDate(6).toLocalDate(), rs.getBytes(7), rs.getBytes(8)),
                 householdId, skipped, LIST_LIMIT);
-        Map<String, Long> byFirstWord = rows.isEmpty() ? Map.of() : choicesByFirstWord(householdId);
+        // Decrypts every chosen merchant's name, so only once a merchant on this page needs it.
+        List<Map<String, Long>> choices = new ArrayList<>(1);
+        Supplier<Map<String, Long>> byFirstWord = () -> {
+            if (choices.isEmpty()) {
+                choices.add(choicesByFirstWord(householdId));
+            }
+            return choices.getFirst();
+        };
         List<Uncategorized> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             String example = r.exampleEnc() == null ? null
@@ -120,7 +128,9 @@ class Merchants {
      * all its payments at once, past and future, and to money in from it that
      * is a refund (no bigger than the biggest payment); other money in stays
      * Wpływy. The raw texts of those transactions are deleted (they were kept
-     * only until the category was known). Zdrowie marks the merchant sensitive.
+     * only until the category was known). Zdrowie marks the merchant sensitive;
+     * another choice leaves only the dictionary's view. A transfer marked by hand
+     * follows too, so it has the right category if it is unmarked later.
      * Returns how many transactions changed.
      */
     @Transactional
@@ -130,10 +140,17 @@ class Merchants {
         if (!kind.equals("SPENDING")) {
             throw new InvalidCategory();
         }
+        // Zdrowie marks the merchant sensitive; another choice (e.g. undoing a wrong tap) leaves only what the
+        // dictionary says, so a pharmacy stays sensitive whatever the household picks.
+        boolean sensitive = categoryId == CategoryCode.HEALTH.id || jdbc.query(
+                "select name_key, name_enc from merchant where id = ? and household_id = ?",
+                (rs, i) -> Dictionary.match(MerchantName.normalize(categorizer.name(householdId, rs.getBytes(1),
+                        rs.getBytes(2)))).map(m -> m.entry().sensitive()).orElse(false),
+                merchantId, householdId).stream().findFirst().orElse(false);
         int merchants = jdbc.update("""
-                update merchant set category_id = ?, is_sensitive = is_sensitive or ?
+                update merchant set category_id = ?, is_sensitive = ?
                  where id = ? and household_id = ?""",
-                categoryId, categoryId == CategoryCode.HEALTH.id, merchantId, householdId);
+                categoryId, sensitive, merchantId, householdId);
         if (merchants == 0) {
             throw new NotFound();
         }
