@@ -44,9 +44,19 @@ import { Category, CategoryService, UncategorizedMerchant } from './category.ser
       </section>
 
       <p class="section">Wybierz kategorię</p>
+      @if (suggested(m); as s) {
+        <p class="hint">Podpowiedź: {{ s.name }}</p>
+      }
       <div class="chips" role="group" aria-label="Kategorie">
         @for (c of choices(); track c.id) {
-          <button type="button" class="chip" [disabled]="busy()" (click)="choose(m, c)">
+          <button
+            type="button"
+            class="chip"
+            [class.suggested]="c.id === m.suggestedCategoryId"
+            [attr.aria-label]="c.id === m.suggestedCategoryId ? c.name + ' (podpowiedź)' : null"
+            [disabled]="busy()"
+            (click)="choose(m, c)"
+          >
             {{ c.name }}
           </button>
         }
@@ -171,6 +181,11 @@ export class AssignPage implements OnInit {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** The suggested category, if it is one of the choices. */
+  protected suggested(m: UncategorizedMerchant): Category | null {
+    return this.choices().find((c) => c.id === m.suggestedCategoryId) ?? null;
   }
 
   protected money(minor: number): string {

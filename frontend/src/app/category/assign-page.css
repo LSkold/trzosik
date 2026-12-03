@@ -67,3 +67,10 @@
   justify-content: center;
   text-decoration: none;
 }
+
+/* The app's suggestion (plain rules): navy, like the top bar on Wydatki. */
+.chip.suggested {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}

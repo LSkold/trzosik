@@ -6,7 +6,11 @@ import app.trzosik.transaction.Transactions;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +31,8 @@ class Merchants {
     record Category(long id, String code, String name, String kind) {}
 
     /** A merchant waiting for a category: how many transactions, their total and the latest description. */
-    record Uncategorized(long id, String name, int count, long totalMinor, LocalDate lastDate, String example) {}
+    record Uncategorized(long id, String name, int count, long totalMinor, LocalDate lastDate, String example,
+                         Long suggestedCategoryId) {}
 
     /** One page of the list; {@code total} counts all such merchants, so the screen knows when more remain. */
     record UncategorizedList(int total, List<Uncategorized> merchants) {}
@@ -75,15 +80,39 @@ class Merchants {
                 (rs, i) -> new Row(rs.getLong(1), rs.getBytes(2), rs.getBytes(3), rs.getInt(4), rs.getLong(5),
                         rs.getDate(6).toLocalDate(), rs.getBytes(7), rs.getBytes(8)),
                 householdId, skipped, LIST_LIMIT);
+        Map<String, Long> byFirstWord = rows.isEmpty() ? Map.of() : choicesByFirstWord(householdId);
         List<Uncategorized> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             String example = r.exampleEnc() == null ? null
                     : new String(keys.decrypt(Accounts.dataKey(householdId), r.exampleEnc(),
                             Transactions.textContext(r.exampleDedup(), "description")), StandardCharsets.UTF_8);
-            out.add(new Uncategorized(r.id(), categorizer.name(householdId, r.nameKey(), r.nameEnc()), r.count(),
-                    r.total(), r.last(), example));
+            String name = categorizer.name(householdId, r.nameKey(), r.nameEnc());
+            out.add(new Uncategorized(r.id(), name, r.count(), r.total(), r.last(), example,
+                    Suggestions.suggest(name, example, byFirstWord).orElse(null)));
         }
         return new UncategorizedList(total == null ? 0 : total, out);
+    }
+
+    /**
+     * The household's choices by the first word of the merchant's name; when
+     * merchants sharing a first word got different categories, the most common
+     * one (then the lowest id) wins, so the hint is always the same.
+     */
+    private Map<String, Long> choicesByFirstWord(long householdId) {
+        Map<String, Map<Long, Integer>> counts = new HashMap<>();
+        jdbc.query("select name_key, name_enc, category_id from merchant where household_id = ? and category_id is not null",
+                rs -> {
+                    String first = Suggestions.firstWord(categorizer.name(householdId, rs.getBytes(1), rs.getBytes(2)));
+                    if (first != null) {
+                        counts.computeIfAbsent(first, k -> new TreeMap<>()).merge(rs.getLong(3), 1, Integer::sum);
+                    }
+                },
+                householdId);
+        Map<String, Long> out = new HashMap<>();
+        counts.forEach((word, byCategory) -> out.put(word, byCategory.entrySet().stream()
+                .max(Map.Entry.<Long, Integer>comparingByValue().thenComparing(Map.Entry.comparingByKey(Comparator.reverseOrder())))
+                .orElseThrow().getKey()));
+        return out;
     }
 
     /**

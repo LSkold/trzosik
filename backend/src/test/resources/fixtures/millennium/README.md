@@ -12,3 +12,6 @@ real statement here.
 - `two-months.csv`: one account over October and November: a salary each
   month, more spent on groceries in November (a fact), and a transfer to an
   account that is not in the app (marked as internal by hand in the tests).
+- `hints.csv`: payments with no dictionary match, for the suggestions on
+  "Przypisz": two merchants sharing a first word ("Testowski") and a
+  person paid with "CZYNSZ" in the title.

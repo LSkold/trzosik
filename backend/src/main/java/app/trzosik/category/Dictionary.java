@@ -243,6 +243,31 @@ final class Dictionary {
         return Optional.of(new Match(best, new MerchantName(canonical.key(), best.name())));
     }
 
+    /**
+     * Only a hint for "Przypisz" (never assigns): the category of the longest
+     * pattern found anywhere in these words, ignoring the must-start rule for
+     * short patterns, so "PLATNOSC LIDL" or a description "ZAKUPY W LIDL" point to Spożywcze.
+     */
+    static Optional<CategoryCode> categoryAnywhere(List<String> words) {
+        CategoryCode best = null;
+        int bestLength = 0;
+        for (Entry e : ENTRIES) {
+            for (List<String> pattern : e.patterns()) {
+                if (pattern.size() <= bestLength) {
+                    continue;
+                }
+                for (int i = 0; i + pattern.size() <= words.size(); i++) {
+                    if (words.subList(i, i + pattern.size()).equals(pattern)) {
+                        best = e.category();
+                        bestLength = pattern.size();
+                        break;
+                    }
+                }
+            }
+        }
+        return Optional.ofNullable(best);
+    }
+
     /** Where the pattern starts in the name, or -1. */
     private static int start(List<String> words, List<String> pattern) {
         boolean shortPattern = String.join("", pattern).length() < 6;

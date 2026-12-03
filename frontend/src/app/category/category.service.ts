@@ -17,6 +17,8 @@ export interface UncategorizedMerchant {
   totalMinor: number;
   lastDate: string;
   example: string | null;
+  /** The category the app suggests (plain rules, no AI); highlighted, never applied by itself. */
+  suggestedCategoryId: number | null;
 }
 
 /** One page of merchants without a category; `total` counts all of them. */

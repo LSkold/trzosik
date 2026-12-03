@@ -59,9 +59,12 @@ describe('TransactionsPage', () => {
     await settle();
     const req = http.expectOne((r) => r.url === '/api/spending/transactions');
     if (params['category']) {
-      http
-        .expectOne('/api/categories')
-        .flush([{ id: 14, code: 'UNCATEGORIZED', name: 'Bez kategorii', kind: 'NONE' }]);
+      http.expectOne('/api/categories').flush([
+        { id: 1, code: 'GROCERIES', name: 'Spożywcze', kind: 'SPENDING' },
+        { id: 5, code: 'HOME', name: 'Dom i rachunki', kind: 'SPENDING' },
+        { id: 13, code: 'INCOME', name: 'Wpływy', kind: 'INCOME' },
+        { id: 14, code: 'UNCATEGORIZED', name: 'Bez kategorii', kind: 'NONE' },
+      ]);
     }
     req.flush({ total, rows });
     await settle();
@@ -110,6 +113,60 @@ describe('TransactionsPage', () => {
     expect(http.expectOne('/api/transactions/41/internal').request.body).toEqual({
       internal: false,
     });
+  });
+
+  it("changes a payment's category for the whole merchant and refreshes the list", async () => {
+    const { el, http, fixture } = await open({ month: '2026-11', category: '14' });
+    // The row without a merchant has nothing to remember a choice by.
+    const heads = el.querySelectorAll<HTMLButtonElement>('button.head');
+    expect(heads.length).toBe(1);
+    expect(heads[0].getAttribute('aria-expanded')).toBe('false');
+    expect(text(heads[0])).toContain('Bez kategorii');
+
+    heads[0].click();
+    fixture.detectChanges();
+    expect(heads[0].getAttribute('aria-expanded')).toBe('true');
+    const chips = Array.from(el.querySelectorAll<HTMLButtonElement>('.picker button.chip'));
+    expect(chips.map((b) => b.textContent!.trim())).toEqual(['Spożywcze', 'Dom i rachunki']);
+    expect(text(el)).toContain('także przyszłych');
+
+    chips[1].click();
+    const put = http.expectOne('/api/merchants/5/category');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ categoryId: 5 });
+    put.flush({ updated: 1 });
+    await settle();
+    http
+      .expectOne((r) => r.url === '/api/spending/transactions')
+      .flush({ total: 1, rows: [ROWS[1]] });
+    await settle();
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('li.tx').length).toBe(1);
+    expect(el.querySelector('.picker')).toBeNull();
+    expect(text(el)).toContain(
+      'Gotowe. Jan Testowy: Dom i rachunki, także w przyszłych transakcjach.',
+    );
+  });
+
+  it('shows the current category lit and leaves it be when tapped again', async () => {
+    const assigned = { ...ROWS[0], categoryId: 1 };
+    const { el, http, fixture } = await open({ month: '2026-11', category: '1' }, [assigned]);
+    el.querySelector<HTMLButtonElement>('button.head')!.click();
+    fixture.detectChanges();
+    const on = el.querySelector<HTMLButtonElement>('.picker button.chip.on')!;
+    expect(on.textContent!.trim()).toBe('Spożywcze');
+    expect(on.getAttribute('aria-pressed')).toBe('true');
+    on.click();
+    fixture.detectChanges();
+    http.expectNone('/api/merchants/5/category');
+    expect(el.querySelector('.picker')).toBeNull();
+  });
+
+  it('offers no category change on a transfer', async () => {
+    const transfer = { ...ROWS[0], internal: true, internalSource: 'ACCOUNT' as const };
+    const { el } = await open({ month: '2026-11', internal: 'true' }, [transfer]);
+    expect(el.querySelector('button.head')).toBeNull();
   });
 
   it('says when the list is cut short', async () => {

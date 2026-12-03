@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../auth/auth';
-import { CategoryService } from '../category/category.service';
+import { Category, CategoryService } from '../category/category.service';
 import { formatDate, formatMoney } from '../shared/money';
 import {
   MonthTransaction,
@@ -22,7 +22,8 @@ import {
 /**
  * The transactions behind a category bar, or the month's transfers between
  * our own accounts. Each row can be marked (or unmarked) as such a transfer:
- * it then counts as neither income nor spending.
+ * it then counts as neither income nor spending. Tapping a payment opens its
+ * categories: a new choice applies to the whole merchant, as on "Przypisz".
  */
 @Component({
   selector: 'app-transactions-page',
@@ -68,11 +69,55 @@ import {
         <ul class="list">
           @for (t of rows(); track t.id) {
             <li class="card tx">
-              <p class="row">
-                <span class="name">{{ t.merchant ?? 'Bez nazwy' }}</span>
-                <span class="amount">{{ money(t) }}</span>
-              </p>
-              <p class="hint">{{ date(t.date) }} · {{ t.account }} ({{ t.owner }})</p>
+              @if (changeable(t)) {
+                <button
+                  type="button"
+                  class="head"
+                  [attr.aria-expanded]="open() === t.id"
+                  [attr.aria-controls]="'cat-' + t.id"
+                  (click)="openPicker(t)"
+                >
+                  <span class="row">
+                    <span class="name">{{ t.merchant }}</span>
+                    <span class="amount">{{ money(t) }}</span>
+                  </span>
+                  <span class="hint"
+                    >{{ date(t.date) }} · {{ t.account }} ({{ t.owner }}) ·
+                    <span class="current">{{ categoryOf(t) }}</span></span
+                  >
+                </button>
+                @if (open() === t.id) {
+                  <div class="picker" [id]="'cat-' + t.id">
+                    @if (choices().length === 0) {
+                      <p class="hint">Nie udało się wczytać kategorii.</p>
+                    } @else {
+                      <div class="chips" role="group" aria-label="Zmień kategorię">
+                        @for (c of choices(); track c.id) {
+                          <button
+                            type="button"
+                            class="chip"
+                            [class.on]="c.id === t.categoryId"
+                            [attr.aria-pressed]="c.id === t.categoryId"
+                            [disabled]="saving()"
+                            (click)="choose(t, c)"
+                          >
+                            {{ c.name }}
+                          </button>
+                        }
+                      </div>
+                      <p class="hint">
+                        Zmiana dotyczy wszystkich transakcji tego sprzedawcy, także przyszłych.
+                      </p>
+                    }
+                  </div>
+                }
+              } @else {
+                <p class="row">
+                  <span class="name">{{ t.merchant ?? 'Bez nazwy' }}</span>
+                  <span class="amount">{{ money(t) }}</span>
+                </p>
+                <p class="hint">{{ date(t.date) }} · {{ t.account }} ({{ t.owner }})</p>
+              }
               <button type="button" class="mark" [disabled]="busy().has(t.id)" (click)="toggle(t)">
                 {{
                   t.internal
@@ -101,7 +146,17 @@ export class TransactionsPage implements OnInit {
   protected readonly category = signal<number | null>(null);
   protected readonly owner = signal<number | null>(null);
   protected readonly internal = signal(false);
-  private readonly categoryName = signal('');
+  private readonly categories = signal<Category[]>([]);
+  protected readonly categoryName = computed(
+    () => this.categories().find((c) => c.id === this.category())?.name ?? '',
+  );
+  /** Spending categories only: a merchant's choice is about its payments. */
+  protected readonly choices = computed(() =>
+    this.categories().filter((c) => c.kind === 'SPENDING'),
+  );
+  /** The row whose categories are shown, one at a time. */
+  protected readonly open = signal<number | null>(null);
+  protected readonly saving = signal(false);
 
   protected readonly rows = signal<MonthTransaction[]>([]);
   protected readonly total = signal(0);
@@ -138,27 +193,82 @@ export class TransactionsPage implements OnInit {
     this.error.set('');
     this.note.set('');
     this.removed.set(0);
+    this.open.set(null);
     try {
       const [page, categories] = await Promise.all([
-        this.service.transactions({
-          month: this.month(),
-          category: this.internal() ? null : this.category(),
-          owner: this.owner(),
-          internal: this.internal(),
-        }),
-        // Only for the title: if it fails, the rows still show under "Transakcje".
-        this.internal() || this.category() == null
-          ? Promise.resolve([])
-          : this.categoriesService.categories().catch(() => []),
+        this.page(),
+        // For the title and the picker: if it fails, the rows still show under "Transakcje".
+        this.internal() ? Promise.resolve([]) : this.categoriesService.categories().catch(() => []),
       ]);
       this.rows.set(page.rows);
       this.total.set(page.total);
-      this.categoryName.set(categories.find((c) => c.id === this.category())?.name ?? '');
+      this.categories.set(categories);
     } catch (e) {
       this.error.set(errorMessage(e));
       this.loadFailed.set(true);
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private page() {
+    return this.service.transactions({
+      month: this.month(),
+      category: this.internal() ? null : this.category(),
+      owner: this.owner(),
+      internal: this.internal(),
+    });
+  }
+
+  /** A payment with a merchant can change category; a row with no merchant has nothing to remember it by. */
+  protected changeable(t: MonthTransaction): boolean {
+    return t.merchantId != null && !t.internal && t.amountMinor < 0;
+  }
+
+  protected categoryOf(t: MonthTransaction): string {
+    return this.categories().find((c) => c.id === t.categoryId)?.name ?? '';
+  }
+
+  protected openPicker(t: MonthTransaction): void {
+    this.open.update((id) => (id === t.id ? null : t.id));
+  }
+
+  /**
+   * Saves the merchant's category (learned for its future payments too), then
+   * fetches the list again: every row of that merchant may have moved.
+   */
+  protected async choose(t: MonthTransaction, c: Category): Promise<void> {
+    if (this.saving() || t.merchantId == null) return;
+    if (c.id === t.categoryId) {
+      this.open.set(null);
+      return;
+    }
+    this.saving.set(true);
+    this.error.set('');
+    try {
+      await this.categoriesService.choose(t.merchantId, c.id);
+      this.open.set(null);
+      this.note.set(`Gotowe. ${t.merchant}: ${c.name}, także w przyszłych transakcjach.`);
+      try {
+        const page = await this.page();
+        this.rows.set(page.rows);
+        this.total.set(page.total);
+        this.removed.set(0);
+      } catch {
+        // Saved anyway: show the merchant's payments under their new category, here or gone.
+        const moved = (r: MonthTransaction) => r.merchantId === t.merchantId && this.changeable(r);
+        const leaving = this.category() != null ? this.rows().filter(moved).length : 0;
+        this.rows.update((rows) =>
+          this.category() != null
+            ? rows.filter((r) => !moved(r))
+            : rows.map((r) => (moved(r) ? { ...r, categoryId: c.id } : r)),
+        );
+        this.removed.update((n) => n + leaving);
+      }
+    } catch (e) {
+      this.error.set(errorMessage(e));
+    } finally {
+      this.saving.set(false);
     }
   }
 
