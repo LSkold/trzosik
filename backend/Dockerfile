@@ -16,7 +16,7 @@ COPY src src
 RUN mvn -B -q -o package -DskipTests
 
 # Run: small JRE image, non-root user
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S app && adduser -S -G app app
 WORKDIR /app
 COPY --from=build /src/target/trzosik.jar app.jar
