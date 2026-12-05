@@ -90,6 +90,18 @@ describe('AssignPage', () => {
     expect(el.textContent).toContain('Jan Testowy');
   });
 
+  it('sets "Pomiń" apart below the categories and their note', async () => {
+    const { el } = await open();
+    const skip = buttons(el).find((b) => b.textContent?.trim() === 'Pomiń')!;
+    const actions = el.querySelector('.actions')!;
+    expect(actions.contains(skip)).toBe(true);
+    expect(actions.querySelector('.chip')).toBeNull();
+    const note = Array.from(el.querySelectorAll('p.hint')).find((p) =>
+      p.textContent!.includes('Wybór zapamiętam'),
+    )!;
+    expect(note.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('can skip a merchant and ends with a summary', async () => {
     const { fixture, el } = await open();
 

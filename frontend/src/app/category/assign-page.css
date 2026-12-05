@@ -74,3 +74,20 @@
   background: var(--ink);
   color: var(--bg);
 }
+
+/* "Pomiń" is not a category: set apart below a line, full width, unlike the chips. */
+.actions {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tint);
+}
+
+.actions .secondary {
+  width: 100%;
+}
+
+/* While a choice is saved, the chips are disabled too: show it. */
+.chip:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

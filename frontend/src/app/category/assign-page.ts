@@ -65,12 +65,13 @@ import { Category, CategoryService, UncategorizedMerchant } from './category.ser
       @if (error()) {
         <p class="error" role="alert">{{ error() }}</p>
       }
-      <div class="actions">
-        <button class="secondary" type="button" (click)="skip()" [disabled]="busy()">Pomiń</button>
-      </div>
+      <!-- The note is about the chips, so it stays above the line that sets "Pomiń" apart. -->
       <p class="hint">
         Wybór zapamiętam dla wszystkich transakcji tego sprzedawcy, także przyszłych.
       </p>
+      <div class="actions">
+        <button class="secondary" type="button" (click)="skip()" [disabled]="busy()">Pomiń</button>
+      </div>
     } @else {
       <section class="card" aria-live="polite">
         @if (skipped().size > 0) {
