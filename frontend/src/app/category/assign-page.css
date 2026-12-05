@@ -86,7 +86,8 @@
   width: 100%;
 }
 
-.actions .secondary:disabled {
+/* While a choice is saved, the chips are disabled too: show it. */
+.chip:disabled {
   opacity: 0.6;
   cursor: default;
 }
