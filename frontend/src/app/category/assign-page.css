@@ -85,3 +85,8 @@
 .actions .secondary {
   width: 100%;
 }
+
+.actions .secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
